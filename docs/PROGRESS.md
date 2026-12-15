@@ -1,0 +1,86 @@
+# InsightFlow development progress
+
+## Current state
+
+| Item | Status |
+| --- | --- |
+| Current release | V0.1 Core |
+| Project setup | Git initialized on `feature/F001-project-foundation`. Maven wrapper aligned. Both builds and the Compose smoke test pass locally. |
+| Approved product and domain | InsightFlow — Indian e-commerce analytics |
+| Agreed direction | Backend-focused Java full stack with Spring Boot and Spring AI |
+| Backend baseline | Java 25, Spring Boot 4.2.0, Maven |
+| Approved repository and backend | Monorepo, single V0.1 Maven module, feature packages with explicit Java APIs, ArchUnit checks and selective ports and adapters |
+| Approved frontend | React, TypeScript, Vite, Tailwind CSS and shadcn/ui |
+| Approved local setup | Native Spring Boot and Vite for development. Docker, Docker Compose and Nginx for demos and smoke tests from F001. |
+| Approved layout | `backend/insightflow-app/` and `frontend/`. Add `backend/analytics-service/` in F031 and `backend/reporting-worker/` in F019. |
+| Approved architecture | V0.1 modular monolith with local analytics. Extract the Analytics Service using gRPC and Protobuf in V0.2 after F013 and before F014. |
+| Active feature | None |
+| Pending manual verification | None |
+| Blockers and technical debt | Hosted Actions run pending a GitHub remote. |
+
+**Next action.** Discuss F002 Authentication and authorization.
+
+## Pending decisions
+
+F002 will address identity, browser sessions and server-side access checks. Defer RPC contract details and service authentication to F031.
+
+Leave database access, model provider and retrieval choices to their respective features. See [recommended system design](REQUIREMENTS.md#6-recommended-system-design) for the starting proposals.
+
+## Backlog
+
+### V0.1 Core
+
+[Release goal](REQUIREMENTS.md#3-v01-core) — Demonstrate a secure question-to-chart workflow with verifiable answers.
+
+- F002 Authentication and authorization
+- F003 Synthetic analytics dataset and reference calculations
+- F004 Database connectivity and schema discovery
+- F005 Spring AI integration
+- F006 Structured query planning
+- F007 Query validation and read-only execution
+- F008 Analytics workspace, streaming and charts
+- F009 Schema RAG
+- F010 Business knowledge RAG
+- F011 Conversation memory and follow-ups
+- F012 Answer feedback and baseline AI evaluation
+- F013 MVP integration, setup guide and demo
+
+### V0.2 Essential
+
+[Release goal](REQUIREMENTS.md#4-v02-essential) — Demonstrate isolation, reliable reporting and recovery from failures.
+
+- F031 Analytics Service extraction using gRPC and Protobuf (first in V0.2, existing IDs preserved)
+- F014 Redis caching and invalidation
+- F015 Rate limiting and resilience
+- F016 Tenant isolation and audit history
+- F017 Human approval and workflow resumption
+- F018 Saved reports and exports
+- F019 Kafka reporting worker
+- F020 Scheduling, transactional outbox and idempotent delivery
+- F021 Observability and dashboards
+- F022 Load testing and performance improvements
+
+### V1.0 Great to have
+
+[Release goal](REQUIREMENTS.md#5-v10-great-to-have) — Demonstrate external AI integrations, measurable quality improvements and deployment.
+
+- F023 MCP server
+- F024 Scoped AI tool calling
+- F025 Hybrid retrieval
+- F026 AI regression testing
+- F027 Cost and model comparison
+- F028 Cloud deployment
+- F029 Delivery automation and orchestration assessment
+- F030 Portfolio documentation, benchmarks and demo video
+
+## Done
+
+### V0.1 Core
+
+- [F001 Project foundation](features/F001-project-foundation.md) — Accepted on 2026-12-15 after manual testing.
+
+## Tracker maintenance
+
+- When discussion begins, move the backlog entry to **Active feature** and link its permanent record using a path relative to this file, such as `features/F001-project-foundation.md`.
+- Update the status, pending decisions, blockers, manual verification and next action at each transition. Follow the workflow in `AGENTS.md`. Keep test results and detailed reasoning in the feature record.
+- After explicit developer acceptance, move the link to **Done** under its release. Keep the file in place and identify the next unblocked feature.

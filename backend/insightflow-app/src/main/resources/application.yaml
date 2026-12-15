@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: InsightFlow
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+      discovery:
+        enabled: false
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+      probes:
+        enabled: false
+logging:
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level %logger{36} [%X{requestId}] %msg %kvp%n"

@@ -1,0 +1,68 @@
+HELP.md
+target/
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+### OS and local tooling ###
+.DS_Store
+Thumbs.db
+*.swp
+*.log
+logs/
+*.hprof
+hs_err_pid*
+
+### Local configuration and credentials ###
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+/secrets/
+/compose.override.yaml
+/compose.override.yml
+application-local.yaml
+application-local.yml
+application-local.properties
+
+### Frontend ###
+node_modules/
+.vite/
+.eslintcache
+playwright-report/
+test-results/
+dist/
+coverage/
+*.tsbuildinfo
