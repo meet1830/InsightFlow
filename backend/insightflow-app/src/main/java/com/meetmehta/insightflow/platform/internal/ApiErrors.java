@@ -1,6 +1,6 @@
 package com.meetmehta.insightflow.platform.internal;
 
-import org.slf4j.MDC;
+import com.meetmehta.insightflow.platform.api.Problems;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.context.request.WebRequest;
@@ -11,13 +11,6 @@ final class ApiErrors extends ResponseEntityExceptionHandler {
   @Override
   protected ResponseEntity<Object> createResponseEntity(
       Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-    HttpStatus known = HttpStatus.resolve(status.value());
-    var problem =
-        ProblemDetail.forStatusAndDetail(
-            status,
-            status.value() == 404 ? "Resource not found." : "Request could not be completed.");
-    problem.setProperty("errorCode", known == null ? "HTTP_" + status.value() : known.name());
-    problem.setProperty("requestId", MDC.get("requestId"));
-    return new ResponseEntity<>(problem, headers, status);
+    return new ResponseEntity<>(Problems.create(status), headers, status);
   }
 }

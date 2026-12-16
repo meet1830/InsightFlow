@@ -1,5 +1,36 @@
 services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    ports:
+      - "127.0.0.1:${IDP_PORT:-8180}:8080"
+    volumes:
+      - ./ops/keycloak/insightflow-realm.json:/opt/keycloak/data/import/insightflow-realm.json:ro
+    environment:
+      KC_HOSTNAME: http://127.0.0.1:${IDP_PORT:-8180}
+      WEB_PORT: ${WEB_PORT:-8081}
+      BFF_SECRET: ${BFF_SECRET:?Run ops/scripts/demo-env.sh}
+      ALICE_PASSWORD: ${ALICE_PASSWORD:?Run ops/scripts/demo-env.sh}
+      BOB_PASSWORD: ${BOB_PASSWORD:?Run ops/scripts/demo-env.sh}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Run ops/scripts/demo-env.sh}
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/8080
+          printf 'GET /realms/insightflow HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+          grep -q '200 OK' <&3
+      interval: 5s
+      timeout: 4s
+      retries: 24
   backend:
+    environment:
+      BFF_SECRET: ${BFF_SECRET}
+      APP_URL: http://127.0.0.1:${WEB_PORT:-8081}
+      ISSUER_BASE: http://127.0.0.1:${IDP_PORT:-8180}
+      PROVIDER_BASE: http://keycloak:8080
     build: ./backend/insightflow-app
     stop_grace_period: 35s
     healthcheck:

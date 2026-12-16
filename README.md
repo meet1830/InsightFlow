@@ -1,16 +1,31 @@
 # InsightFlow
 
-InsightFlow is a conversational analytics project for Indian e-commerce. The first milestone checks connectivity between a React client and a Spring Boot backend. Authentication, data and model integration are planned in [the roadmap](docs/PROGRESS.md).
+InsightFlow is a conversational analytics project for Indian e-commerce. The current demo supports Keycloak sign-in, role checks and private sample conversations. See [the roadmap](docs/PROGRESS.md) for upcoming analytics features.
+
+Shared setup lives in `ops/`. Compose mounts the realm from `ops/keycloak/`. The scripts under `ops/scripts/` configure and verify the whole application.
 
 ## Run the demo
 
-With Docker and the Compose plugin running, start from the repository root.
+Use Docker Compose, Bash and OpenSSL. From the repository root generate credentials once per checkout, then start the stack.
 
 ```sh
-docker compose up --build
+./ops/scripts/demo-env.sh
+docker compose up --build --wait
 ```
 
-Open [System status](http://127.0.0.1:8081). Expect **Available** after startup. Nginx serves the client and forwards `GET /api/health` to Spring Boot. Only the web port is published. Set `WEB_PORT` in an optional local `.env` if 8081 is taken. No database, API keys or environment file are required.
+The script creates a private, Git-ignored `.env` and refuses to overwrite an existing file. If you already have one, add missing values using [the template](.env.example) and independent outputs of `openssl rand -hex 18`. Keep the client secret private. Use only generated demo passwords.
+
+Open [InsightFlow](http://127.0.0.1:8081) using that exact hostname. Select **Sign in with Keycloak**. Look up the corresponding password locally in `.env`.
+
+| Username | Password variable | Expected access |
+| --- | --- | --- |
+| alice | ALICE_PASSWORD | Monthly revenue, conversation 101 |
+| bob | BOB_PASSWORD | Returns, conversation 102 |
+| admin | ADMIN_PASSWORD | Administration summary only |
+
+Select **Sign out**, then confirm logout in Keycloak to end single sign-on before switching accounts. Closing the confirmation screen leaves Keycloak signed in even though the app session is invalid. The [manual checklist](docs/features/F002-authentication-authorization.md#manual-acceptance) includes access-denial experiments.
+
+Nginx serves React and proxies `/api`. Keycloak runs in development mode on loopback port 8180. This HTTP configuration is for local testing only. Use HTTPS and secure cookies for deployment. You can set `WEB_PORT` before starting Compose. After changing credentials or registered URLs, run `docker compose down` and recreate the containers to reimport the demo realm. Container removal discards local Keycloak state.
 
 Try an outage in a second terminal.
 
@@ -21,9 +36,11 @@ Try an outage in a second terminal.
 
 ## Develop locally
 
-Use JDK 25 and Node.js 22.24.0 with npm. The Maven wrapper downloads Maven on first use. Run these commands from the root in separate terminals.
+Generate the root `.env` as above. Use JDK 25 and Node.js 22.24.0 with npm. The Maven wrapper downloads Maven on first use. Run these commands from the root in separate terminals.
 
 ```sh
+docker compose up -d --wait keycloak
+export BFF_SECRET="$(grep '^BFF_SECRET=' .env | cut -d= -f2)"
 cd backend/insightflow-app
 ./mvnw spring-boot:run
 ```
@@ -34,16 +51,16 @@ npm ci
 npm run dev
 ```
 
-Open [Vite](http://localhost:5173). Vite forwards the same health URL to [Actuator](http://127.0.0.1:8080/actuator/health). A healthy response contains only `{"status":"UP"}`. Stop each process with Ctrl+C.
+Open [Vite](http://localhost:5173). Use localhost for Vite and the default Keycloak port 8180. For IntelliJ set BFF_SECRET in the local run configuration. Vite forwards the same health URL to [Actuator](http://127.0.0.1:8080/actuator/health). A healthy response contains only `{"status":"UP"}`. Stop each process with Ctrl+C.
 
 ## Verify changes
 
-Run from the root. The smoke test needs Docker Compose, Bash, curl and Python 3. It uses a separate Compose project and port 18081 by default, simulates a backend outage and removes its containers afterward.
+Run from the root. The smoke test needs Docker Compose, Bash, OpenSSL, curl and Python 3. It uses a separate Compose project and ports 18081 and 18180 by default, simulates a backend outage and removes its containers afterward.
 
 ```sh
 (cd backend/insightflow-app && ./mvnw verify)
 (cd frontend && npm ci && npm run verify)
-./scripts/smoke.sh
+./ops/scripts/smoke.sh
 ```
 
 Maven checks formatting, module boundaries, the Spring context and HTTP behavior. Open `backend/insightflow-app/target/site/jacoco/index.html` for coverage. Run `./mvnw spotless:apply` in the application directory to format Java. Frontend checks cover types, lint, formatting, component tests and the production build.

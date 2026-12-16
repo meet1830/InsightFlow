@@ -1,3 +1,4 @@
+import { Session } from "./Session";
 import { useEffect, useState } from "react";
 import {
   ChartNoAxesCombined,
@@ -24,6 +25,7 @@ export function App() {
             AbortSignal.timeout(5000),
           ]),
           cache: "no-store",
+          credentials: "omit",
         });
         const healthy = response.ok && (await response.json())?.status === "UP";
         if (active) setState(healthy ? "available" : "unavailable");
@@ -49,9 +51,8 @@ export function App() {
         </span>
         InsightFlow
       </header>
-      <h1 className="mt-16 text-4xl font-semibold tracking-tight">
-        System status
-      </h1>
+      <Session />
+      <h2 className="mt-12 font-semibold">System status</h2>
       <section className="mt-7 rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4 p-6">
           <div>

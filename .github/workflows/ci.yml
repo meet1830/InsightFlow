@@ -40,4 +40,4 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: ./scripts/smoke.sh
+      - run: ./ops/scripts/smoke.sh

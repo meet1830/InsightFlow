@@ -17,3 +17,13 @@ management:
 logging:
   pattern:
     console: "%d{HH:mm:ss.SSS} %-5level %logger{36} [%X{requestId}] %msg %kvp%n"
+server:
+  servlet:
+    session:
+      timeout: 30m
+      tracking-modes: cookie
+      cookie:
+        path: /api
+        http-only: true
+        same-site: lax
+        secure: ${COOKIE_SECURE:false}
