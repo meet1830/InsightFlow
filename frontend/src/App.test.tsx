@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, fireEvent } from "@testing-library/react";
 import { App } from "./App";
 
+vi.mock("./Session", () => ({ Session: () => null }));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -15,7 +16,10 @@ it("checks the proxy and recovers on retry", async () => {
   vi.stubGlobal("fetch", request);
   render(<App />);
   expect(screen.getByRole("status")).toHaveTextContent("Checking");
-  expect(request).toHaveBeenCalledWith("/api/health", expect.anything());
+  expect(request).toHaveBeenCalledWith(
+    "/api/health",
+    expect.objectContaining({ credentials: "omit" }),
+  );
   fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
   expect(await screen.findByText("Available")).toBeVisible();
 });

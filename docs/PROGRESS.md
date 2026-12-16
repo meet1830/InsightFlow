@@ -5,7 +5,7 @@
 | Item | Status |
 | --- | --- |
 | Current release | V0.1 Core |
-| Project setup | Git initialized on `feature/F001-project-foundation`. Maven wrapper aligned. Both builds and the Compose smoke test pass locally. |
+| Project setup | F001 accepted. Maven wrapper aligned. Both builds and the Compose smoke test pass locally. |
 | Approved product and domain | InsightFlow — Indian e-commerce analytics |
 | Agreed direction | Backend-focused Java full stack with Spring Boot and Spring AI |
 | Backend baseline | Java 25, Spring Boot 4.2.0, Maven |
@@ -16,13 +16,13 @@
 | Approved architecture | V0.1 modular monolith with local analytics. Extract the Analytics Service using gRPC and Protobuf in V0.2 after F013 and before F014. |
 | Active feature | None |
 | Pending manual verification | None |
-| Blockers and technical debt | Hosted Actions run pending a GitHub remote. |
+| Blockers and technical debt | Repeat `./ops/scripts/smoke.sh` after Docker Desktop resumes. Hosted Actions pending a remote. |
 
-**Next action.** Discuss F002 Authentication and authorization.
+**Next action.** Discuss F003 Synthetic analytics dataset and reference calculations.
 
 ## Pending decisions
 
-F002 will address identity, browser sessions and server-side access checks. Defer RPC contract details and service authentication to F031.
+Defer RPC contract details and service authentication to F031.
 
 Leave database access, model provider and retrieval choices to their respective features. See [recommended system design](REQUIREMENTS.md#6-recommended-system-design) for the starting proposals.
 
@@ -32,7 +32,6 @@ Leave database access, model provider and retrieval choices to their respective 
 
 [Release goal](REQUIREMENTS.md#3-v01-core) — Demonstrate a secure question-to-chart workflow with verifiable answers.
 
-- F002 Authentication and authorization
 - F003 Synthetic analytics dataset and reference calculations
 - F004 Database connectivity and schema discovery
 - F005 Spring AI integration
@@ -78,6 +77,7 @@ Leave database access, model provider and retrieval choices to their respective 
 ### V0.1 Core
 
 - [F001 Project foundation](features/F001-project-foundation.md) — Accepted on 2026-12-15 after manual testing.
+- [F002 Authentication and authorization](features/F002-authentication-authorization.md) — Accepted on 2026-12-16 after manual testing.
 
 ## Tracker maintenance
 

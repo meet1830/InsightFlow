@@ -1,0 +1,19 @@
+package com.meetmehta.insightflow.platform.api;
+
+import org.slf4j.MDC;
+import org.springframework.http.*;
+
+public final class Problems {
+  private Problems() {}
+
+  public static ProblemDetail create(HttpStatusCode status) {
+    HttpStatus known = HttpStatus.resolve(status.value());
+    var problem =
+        ProblemDetail.forStatusAndDetail(
+            status,
+            status.value() == 404 ? "Resource not found." : "Request could not be completed.");
+    problem.setProperty("errorCode", known == null ? "HTTP_" + status.value() : known.name());
+    problem.setProperty("requestId", MDC.get("requestId"));
+    return problem;
+  }
+}
