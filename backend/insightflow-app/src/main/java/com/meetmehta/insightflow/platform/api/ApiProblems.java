@@ -3,8 +3,8 @@ package com.meetmehta.insightflow.platform.api;
 import org.slf4j.MDC;
 import org.springframework.http.*;
 
-public final class Problems {
-  private Problems() {}
+public final class ApiProblems {
+  private ApiProblems() {}
 
   public static ProblemDetail create(HttpStatusCode status) {
     HttpStatus known = HttpStatus.resolve(status.value());

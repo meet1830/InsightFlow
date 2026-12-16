@@ -16,9 +16,9 @@
 | Approved architecture | V0.1 modular monolith with local analytics. Extract the Analytics Service using gRPC and Protobuf in V0.2 after F013 and before F014. |
 | Active feature | None |
 | Pending manual verification | None |
-| Blockers and technical debt | Repeat `./ops/scripts/smoke.sh` after Docker Desktop resumes. Hosted Actions pending a remote. |
+| Blockers and technical debt | No known blockers. Hosted CI pending the F003 pull request. |
 
-**Next action.** Discuss F003 Synthetic analytics dataset and reference calculations.
+**Next action.** After the developer merges the F003 pull request, discuss F004 Database connectivity and schema discovery.
 
 ## Pending decisions
 
@@ -32,7 +32,6 @@ Leave database access, model provider and retrieval choices to their respective 
 
 [Release goal](REQUIREMENTS.md#3-v01-core) — Demonstrate a secure question-to-chart workflow with verifiable answers.
 
-- F003 Synthetic analytics dataset and reference calculations
 - F004 Database connectivity and schema discovery
 - F005 Spring AI integration
 - F006 Structured query planning
@@ -78,6 +77,7 @@ Leave database access, model provider and retrieval choices to their respective 
 
 - [F001 Project foundation](features/F001-project-foundation.md) — Accepted on 2026-12-15 after manual testing.
 - [F002 Authentication and authorization](features/F002-authentication-authorization.md) — Accepted on 2026-12-16 after manual testing.
+- [F003 Synthetic analytics dataset and reference calculations](features/F003-synthetic-analytics-dataset.md) — Accepted on 2026-12-16 after manual verification of F003 and the cleanup.
 
 ## Tracker maintenance
 

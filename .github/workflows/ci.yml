@@ -41,3 +41,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: ./ops/scripts/smoke.sh
+  analytics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./ops/scripts/analytics.sh test
+      - name: Refuse to replace missing credentials for an existing volume
+        run: |
+          mv ops/analytics/.env.dataset "$RUNNER_TEMP/dataset-password"
+          if output=$(./ops/scripts/analytics.sh migrate 2>&1); then
+            exit 1
+          fi
+          grep -q 'Existing volume found' <<< "$output"
+          test ! -e ops/analytics/.env.dataset

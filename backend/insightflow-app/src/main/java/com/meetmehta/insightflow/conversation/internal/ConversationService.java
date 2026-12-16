@@ -10,13 +10,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @PreAuthorize("hasRole('ANALYST')")
-class Conversations {
+class ConversationService {
   private final CurrentUser user;
   private final Map<UserKey, ConversationSummary> samples;
 
-  Conversations(CurrentUser user, @Value("${ISSUER_BASE:http://127.0.0.1:8180}") String base) {
+  ConversationService(CurrentUser user, @Value("${identity.issuer}") String issuer) {
     this.user = user;
-    String issuer = base + "/realms/insightflow";
     samples =
         Map.of(
             new UserKey(issuer, "a7335249-6be5-4081-bcee-98ce30f2d200"),
@@ -26,13 +25,15 @@ class Conversations {
   }
 
   public List<ConversationSummary> list() {
-    return Optional.ofNullable(samples.get(user.key())).stream().toList();
+    var conversation = samples.get(user.key());
+    return conversation == null ? List.of() : List.of(conversation);
   }
 
   public ConversationSummary read(String id) {
-    return list().stream()
-        .filter(item -> item.id().equals(id))
-        .findFirst()
-        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    var conversation = samples.get(user.key());
+    if (conversation == null || !conversation.id().equals(id)) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+    return conversation;
   }
 }

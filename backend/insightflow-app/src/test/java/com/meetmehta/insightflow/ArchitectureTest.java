@@ -34,12 +34,25 @@ class ArchitectureTest {
             dep -> {
               String source = dep.getOriginClass().getPackageName();
               String target = dep.getTargetClass().getPackageName();
-              if (!source.startsWith(root + ".") || !target.startsWith(root + ".")) return false;
-              String origin = source.substring(root.length() + 1).split("\\.")[0];
-              String[] path = target.substring(root.length() + 1).split("\\.");
-              return !origin.equals(path[0]) && (path.length < 2 || !path[1].equals("api"));
+              return belongsToApplication(source, root)
+                  && belongsToApplication(target, root)
+                  && !feature(source, root).equals(feature(target, root))
+                  && !isPublicApi(target, root);
             })
         .map(Dependency::getDescription)
         .toList();
+  }
+
+  private boolean belongsToApplication(String name, String root) {
+    return name.startsWith(root + ".");
+  }
+
+  private String feature(String name, String root) {
+    return name.substring(root.length() + 1).split("\\.")[0];
+  }
+
+  private boolean isPublicApi(String name, String root) {
+    String api = root + "." + feature(name, root) + ".api";
+    return name.equals(api) || name.startsWith(api + ".");
   }
 }

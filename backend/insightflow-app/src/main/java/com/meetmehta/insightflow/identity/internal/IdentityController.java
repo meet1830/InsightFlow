@@ -8,9 +8,9 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 class IdentityController {
-  private final Administration administration;
+  private final AdministrationService administration;
 
-  IdentityController(Administration administration) {
+  IdentityController(AdministrationService administration) {
     this.administration = administration;
   }
 

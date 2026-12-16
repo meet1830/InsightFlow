@@ -1,18 +1,19 @@
 services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
-    command: ["start-dev", "--import-realm"]
+    entrypoint: ["/bin/bash", "/opt/keycloak/start-demo.sh"]
     ports:
       - "127.0.0.1:${IDP_PORT:-8180}:8080"
     volumes:
+      - ./ops/keycloak/start-demo.sh:/opt/keycloak/start-demo.sh:ro
       - ./ops/keycloak/insightflow-realm.json:/opt/keycloak/data/import/insightflow-realm.json:ro
     environment:
       KC_HOSTNAME: http://127.0.0.1:${IDP_PORT:-8180}
       WEB_PORT: ${WEB_PORT:-8081}
-      BFF_SECRET: ${BFF_SECRET:?Run ops/scripts/demo-env.sh}
-      ALICE_PASSWORD: ${ALICE_PASSWORD:?Run ops/scripts/demo-env.sh}
-      BOB_PASSWORD: ${BOB_PASSWORD:?Run ops/scripts/demo-env.sh}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Run ops/scripts/demo-env.sh}
+      BFF_SECRET: ${BFF_SECRET:-}
+      ALICE_PASSWORD: ${ALICE_PASSWORD:-}
+      BOB_PASSWORD: ${BOB_PASSWORD:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     healthcheck:
       test:
         - CMD
@@ -27,7 +28,7 @@ services:
       retries: 24
   backend:
     environment:
-      BFF_SECRET: ${BFF_SECRET}
+      BFF_SECRET: ${BFF_SECRET:-}
       APP_URL: http://127.0.0.1:${WEB_PORT:-8081}
       ISSUER_BASE: http://127.0.0.1:${IDP_PORT:-8180}
       PROVIDER_BASE: http://keycloak:8080
@@ -54,3 +55,38 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
+  analytics-postgres:
+    image: postgres:17-alpine
+    profiles: [analytics, setup]
+    networks: [analytics]
+    environment:
+      POSTGRES_DB: analytics
+      POSTGRES_PASSWORD: ${DATASET_PASSWORD:-}
+    volumes:
+      - analytics-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "postgres", "-d", "analytics"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  analytics-flyway:
+    image: flyway/flyway:11.20.3-alpine
+    profiles: [setup]
+    networks: [analytics]
+    command: migrate
+    depends_on:
+      analytics-postgres:
+        condition: service_healthy
+    environment:
+      FLYWAY_URL: jdbc:postgresql://analytics-postgres:5432/analytics
+      FLYWAY_USER: postgres
+      FLYWAY_PASSWORD: ${DATASET_PASSWORD:-}
+      FLYWAY_CLEAN_DISABLED: "true"
+    volumes:
+      - ./ops/analytics/migrations:/flyway/sql:ro
+
+networks:
+  analytics:
+    internal: true
+volumes:
+  analytics-data:

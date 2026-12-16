@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority;
 
-class RoleTest {
+class RoleMappingTest {
   @Test
   void mapsOnlyRecognizedRoles() {
     var token =
