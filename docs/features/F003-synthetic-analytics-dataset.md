@@ -1,6 +1,6 @@
 # F003 — Synthetic analytics dataset and reference calculations
 
-**Awaiting manual testing · 2026-12-16** · The developer explicitly approved all three recommendations. Separate migrations preserve schema history, fixed fixtures make results auditable and order-month revenue plus unit returns support comparable cohorts.
+**Done · 2026-12-16** · The developer explicitly approved all three recommendations. Separate migrations preserve schema history, fixed fixtures make results auditable and order-month revenue plus unit returns support comparable cohorts.
 
 ## Goal and boundaries
 
@@ -58,6 +58,19 @@ To add sellers later, for example, create a new migration such as `ops/analytics
 - `./ops/scripts/analytics.sh test` passed on the fresh root volume. Stop, migrate and verify also passed with `COMPOSE_DISABLE_ENV_FILE=1`, preserving data across restart.
 - `./ops/scripts/smoke.sh` passed including backend recovery. Running Keycloak with `--env-file /dev/null` failed as expected with a missing BFF_SECRET.
 
+## Readability review
+
+The developer approved the F001–F003 cleanup and requested separate implementation and cleanup commits on the F003 branch. Preserve behavior while simplifying configuration, error handling, frontend state and reference calculations.
+
+The first commit preserves the reviewed F003 baseline. The cleanup separates Keycloak client setup from access policy, centralizes issuer configuration, simplifies sample ownership checks and standardizes unexpected MVC errors. The Maven artifact is now `insightflow-app`. The UI separates session, workspace, administration and service status with validated responses. The seed specifies columns and the comparison checks dated rows in both directions with EXCEPT ALL. The Flyway migration remains unchanged.
+
+### Cleanup verification
+
+- `./mvnw -B -ntp clean verify` passed all 13 tests, Spotless and ArchUnit. The new failure test initially received 401 until the MockMvc request explicitly supplied a test user. The authenticated response and request log now show 500 with matching request IDs and no private diagnostics.
+- `npm run verify` passed type checking, lint, formatting, 14 tests and production build. Malformed list, detail and administration responses are covered.
+- `./ops/scripts/analytics.sh test` passed on the local volume and an isolated fresh project. A missing password on the initialized test volume stopped migration without generating a replacement. Replacing the completion predicate with true in a temporary query triggered “Cancelled order entered cohort” as expected.
+- The local Compose smoke test passed after extracting Keycloak startup validation. Hosted CI is pending the pull request.
+
 ## Manual checklist
 
 From the repository root with Docker Compose running, use the dedicated demo database only.
@@ -67,5 +80,10 @@ From the repository root with Docker Compose running, use the dedicated demo dat
 3. Check Electronics 100%, Apparel 66.67%, Footwear 50%, Home 25%, Beauty 20%. Beauty wins the tie with Sports by ID.
 4. Run `./ops/scripts/analytics.sh verify` without reseeding. Assertions cover Karnataka June ₹0 versus July no rows, the doubled join, invalid keys, zero quantity and excess returns.
 5. For a failure experiment, temporarily change the expected 240.50 in verify.sql to 241.50. Expect a nonzero exit with “monthly totals”. Restore it and verify again. Run `./ops/scripts/analytics.sh stop` to retain the volume and stop containers.
+6. With the application running, sign in as an analyst, open your sample conversation and sign out. Sign in as the administrator and verify the administration summary.
 
 **Interview question** — Why does grouping payments and refunds separately by order prevent double counting, and why would SUM(DISTINCT amount) lose legitimate refunds in the worked example?
+
+## Acceptance
+
+On 2026-12-16 the developer confirmed manual verification and accepted F003 and the F001–F003 cleanup. No known issues block F004. The demo still uses a fixed snapshot date. After the developer merges the pull request, discuss restricted database connectivity and schema discovery in F004.

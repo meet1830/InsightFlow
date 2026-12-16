@@ -32,6 +32,7 @@ Use one local Conventional Commit per accepted feature, including its implementa
 
 ## Engineering and verification
 
+- Favor descriptive names, straightforward control flow and explicit SQL columns. Keep responsibilities focused, explain non-obvious decisions and name tests by behavior.
 - Follow the approved stack and repository conventions. Keep module responsibilities clear. Introduce dependencies for a concrete use case and avoid unrelated refactors.
 - Enforce permissions and data scope in application services. Treat model output and retrieved content as untrusted. Validate plans before execution, use restricted analytics credentials and keep secrets and sensitive data out of logs and fixtures.
 - Test success, failure and access boundaries. For API or streaming changes, check both producer and consumer. Run affected builds, tests and configured quality checks. Use deterministic model fixtures in normal CI and keep live model evaluation separate.

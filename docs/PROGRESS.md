@@ -14,15 +14,13 @@
 | Approved local setup | Native Spring Boot and Vite for development. Docker, Docker Compose and Nginx for demos and smoke tests from F001. |
 | Approved layout | `backend/insightflow-app/` and `frontend/`. Add `backend/analytics-service/` in F031 and `backend/reporting-worker/` in F019. |
 | Approved architecture | V0.1 modular monolith with local analytics. Extract the Analytics Service using gRPC and Protobuf in V0.2 after F013 and before F014. |
-| Active feature | [F003 Synthetic analytics dataset and reference calculations](features/F003-synthetic-analytics-dataset.md) — Awaiting manual testing |
-| Pending manual verification | F003 dataset and reference results |
-| Blockers and technical debt | Hosted Actions pending a remote. |
+| Active feature | None |
+| Pending manual verification | None |
+| Blockers and technical debt | No known blockers. Hosted CI pending the F003 pull request. |
 
-**Next action.** Root Compose integration and smoke checks passed. Developer to review the F003 checklist and confirm acceptance.
+**Next action.** After the developer merges the F003 pull request, discuss F004 Database connectivity and schema discovery.
 
 ## Pending decisions
-
-No pending F003 design decisions.
 
 Defer RPC contract details and service authentication to F031.
 
@@ -79,6 +77,7 @@ Leave database access, model provider and retrieval choices to their respective 
 
 - [F001 Project foundation](features/F001-project-foundation.md) — Accepted on 2026-12-15 after manual testing.
 - [F002 Authentication and authorization](features/F002-authentication-authorization.md) — Accepted on 2026-12-16 after manual testing.
+- [F003 Synthetic analytics dataset and reference calculations](features/F003-synthetic-analytics-dataset.md) — Accepted on 2026-12-16 after manual verification of F003 and the cleanup.
 
 ## Tracker maintenance
 

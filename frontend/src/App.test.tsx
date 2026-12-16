@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, fireEvent } from "@testing-library/react";
 import { App } from "./App";
 
-vi.mock("./Session", () => ({ Session: () => null }));
+vi.mock("./features/auth/Session", () => ({ Session: () => null }));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();

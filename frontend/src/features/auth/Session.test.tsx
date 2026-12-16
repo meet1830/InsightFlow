@@ -87,3 +87,14 @@ it("initializes the session only once during Strict Mode effect replay", async (
   expect(await screen.findByText("Sign out")).toBeVisible();
   expect(request).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  ["/workspace", "ANALYST", { title: "not a list" }],
+  ["/workspace/101", "ANALYST", { id: "101", title: 42 }],
+  ["/admin", "ADMIN", { sourceStatus: {} }],
+] as const)("handles malformed data on %s", async (path, role, data) => {
+  history.replaceState(null, "", path);
+  signedIn([role]).mockResolvedValueOnce(Response.json(data));
+  render(<Session />);
+  expect(await screen.findByText("Unable to open this page.")).toBeVisible();
+});

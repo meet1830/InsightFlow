@@ -6,10 +6,10 @@
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
 		<version>4.2.0</version>
-		<relativePath/> <!-- lookup parent from repository -->
+		<relativePath/>
 	</parent>
 	<groupId>com.meetmehta</groupId>
-	<artifactId>InsightFlow</artifactId>
+	<artifactId>insightflow-app</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name>InsightFlow</name>
 	<properties>
@@ -37,15 +37,9 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-webmvc</artifactId>
 		</dependency>
-
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-actuator-test</artifactId>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-validation-test</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
@@ -72,10 +66,19 @@
 				<artifactId>spotless-maven-plugin</artifactId>
 				<version>3.1.0</version>
 				<configuration>
-					<java><googleJavaFormat><version>1.32.0</version></googleJavaFormat></java>
+					<java>
+						<googleJavaFormat>
+							<version>1.32.0</version>
+						</googleJavaFormat>
+					</java>
 				</configuration>
 				<executions>
-					<execution><phase>verify</phase><goals><goal>check</goal></goals></execution>
+					<execution>
+						<phase>verify</phase>
+						<goals>
+							<goal>check</goal>
+						</goals>
+					</execution>
 				</executions>
 			</plugin>
 			<plugin>
@@ -83,8 +86,18 @@
 				<artifactId>jacoco-maven-plugin</artifactId>
 				<version>0.8.14</version>
 				<executions>
-					<execution><goals><goal>prepare-agent</goal></goals></execution>
-					<execution><id>report</id><phase>verify</phase><goals><goal>report</goal></goals></execution>
+					<execution>
+						<goals>
+							<goal>prepare-agent</goal>
+						</goals>
+					</execution>
+					<execution>
+						<id>report</id>
+						<phase>verify</phase>
+						<goals>
+							<goal>report</goal>
+						</goals>
+					</execution>
 				</executions>
 			</plugin>
 		</plugins>

@@ -1,20 +1,11 @@
 services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
-    entrypoint:
-      - /bin/bash
-      - -ec
-      - |
-          for key in BFF_SECRET ALICE_PASSWORD BOB_PASSWORD ADMIN_PASSWORD; do
-            if [[ -z "$${!key}" ]]; then
-              echo "Missing $$key. Run ops/scripts/demo-env.sh" >&2
-              exit 1
-            fi
-          done
-          exec /opt/keycloak/bin/kc.sh start-dev --import-realm
+    entrypoint: ["/bin/bash", "/opt/keycloak/start-demo.sh"]
     ports:
       - "127.0.0.1:${IDP_PORT:-8180}:8080"
     volumes:
+      - ./ops/keycloak/start-demo.sh:/opt/keycloak/start-demo.sh:ro
       - ./ops/keycloak/insightflow-realm.json:/opt/keycloak/data/import/insightflow-realm.json:ro
     environment:
       KC_HOSTNAME: http://127.0.0.1:${IDP_PORT:-8180}

@@ -71,7 +71,7 @@ The [CI workflow](.github/workflows/ci.yml) runs both builds in parallel before 
 
 The root [compose.yaml](compose.yaml) starts the frontend, backend and Keycloak by default. The `analytics` profile adds PostgreSQL. The `setup` profile includes PostgreSQL and the one-off Flyway job. Both database services use an internal network with no published ports.
 
-Use the helper from the repository root to supply the database password and target only the analytics services. It works without the application’s `.env`. Keep the generated, ignored `ops/analytics/.env.dataset` with the database volume.
+Use the helper from the repository root to supply the database password and target only the analytics services. It works without the application’s `.env`. Keep the generated, ignored `ops/analytics/.env.dataset` with the database volume. If that file goes missing, restore the original password file before migration. Generating a new password cannot change credentials on an initialized volume.
 
 ```bash
 ./ops/scripts/analytics.sh migrate  # Start PostgreSQL and apply pending migrations

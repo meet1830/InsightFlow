@@ -17,28 +17,35 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-class AccessTest {
+class AuthorizationIntegrationTest {
   @Autowired MockMvc mvc;
-  @Autowired Conversations service;
+  @Autowired ConversationService service;
 
-  private RequestPostProcessor analyst(int index) {
+  private static final String ALICE_SUBJECT = "a7335249-6be5-4081-bcee-98ce30f2d200";
+  private static final String BOB_SUBJECT = "a7335249-6be5-4081-bcee-98ce30f2d201";
+
+  private RequestPostProcessor analyst(String subject) {
     return oidcLogin()
         .idToken(
             t ->
                 t.issuer("http://127.0.0.1:8180/realms/insightflow")
-                    .subject("a7335249-6be5-4081-bcee-98ce30f2d20" + index)
+                    .subject(subject)
                     .claim("preferred_username", "analyst"))
         .authorities(new SimpleGrantedAuthority("ROLE_ANALYST"));
   }
 
   @Test
-  void anonymousAndLogin() throws Exception {
+  void anonymousRequestsRequireAuthentication() throws Exception {
     var result =
         mvc.perform(get("/api/v1/me"))
             .andExpect(status().isUnauthorized())
             .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"))
             .andReturn();
     jsonPath("$.requestId").value(result.getResponse().getHeader("X-Request-Id")).match(result);
+  }
+
+  @Test
+  void loginRequestsUsePkceStateAndNonce() throws Exception {
     var login =
         mvc.perform(get("/api/login/keycloak")).andExpect(status().is3xxRedirection()).andReturn();
     assertThat(login.getResponse().getRedirectedUrl())
@@ -47,16 +54,20 @@ class AccessTest {
   }
 
   @Test
-  void profileAndLogout() throws Exception {
-    mvc.perform(get("/api/v1/me").with(analyst(0)))
+  void profileIncludesRolesAndCsrfWithoutTokens() throws Exception {
+    mvc.perform(get("/api/v1/me").with(analyst(ALICE_SUBJECT)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.username").value("analyst"))
         .andExpect(jsonPath("$.roles[0]").value("ANALYST"))
         .andExpect(jsonPath("$.csrf").isNotEmpty())
         .andExpect(jsonPath("$.idToken").doesNotExist());
-    mvc.perform(post("/api/logout").with(analyst(0))).andExpect(status().isForbidden());
+  }
+
+  @Test
+  void logoutRequiresCsrfAndClearsSession() throws Exception {
+    mvc.perform(post("/api/logout").with(analyst(ALICE_SUBJECT))).andExpect(status().isForbidden());
     var result =
-        mvc.perform(post("/api/logout").with(analyst(0)).with(csrf()))
+        mvc.perform(post("/api/logout").with(analyst(ALICE_SUBJECT)).with(csrf()))
             .andExpect(status().is3xxRedirection())
             .andExpect(cookie().maxAge("JSESSIONID", 0))
             .andReturn();
@@ -67,14 +78,14 @@ class AccessTest {
   }
 
   @Test
-  void ownerOnly() throws Exception {
+  void analystsCanOnlyReadTheirOwnConversations() throws Exception {
     String base = "/api/v1/conversations";
-    mvc.perform(get(base).with(analyst(0)))
+    mvc.perform(get(base).with(analyst(ALICE_SUBJECT)))
         .andExpect(jsonPath("$.length()").value(1))
         .andExpect(jsonPath("$[0].id").value("101"));
-    mvc.perform(get(base + "/101").with(analyst(0))).andExpect(status().isOk());
+    mvc.perform(get(base + "/101").with(analyst(ALICE_SUBJECT))).andExpect(status().isOk());
     for (String id : new String[] {"101", "999"}) {
-      mvc.perform(get(base + "/" + id).with(analyst(1)))
+      mvc.perform(get(base + "/" + id).with(analyst(BOB_SUBJECT)))
           .andExpect(status().isNotFound())
           .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"))
           .andExpect(jsonPath("$.detail").value("Resource not found."));
@@ -83,10 +94,7 @@ class AccessTest {
             get(base + "/101")
                 .with(
                     oidcLogin()
-                        .idToken(
-                            t ->
-                                t.issuer("https://other.example")
-                                    .subject("a7335249-6be5-4081-bcee-98ce30f2d200"))
+                        .idToken(t -> t.issuer("https://other.example").subject(ALICE_SUBJECT))
                         .authorities(
                             new SimpleGrantedAuthority("ROLE_ANALYST"),
                             new SimpleGrantedAuthority("ROLE_ADMIN"))))
@@ -95,7 +103,7 @@ class AccessTest {
 
   @Test
   @WithMockUser(roles = "ADMIN")
-  void adminCannotRead() throws Exception {
+  void administratorsCannotReadAnalystConversations() throws Exception {
     assertThatThrownBy(() -> service.read("101")).isInstanceOf(AccessDeniedException.class);
     mvc.perform(get("/api/v1/admin/summary").with(user("admin").roles("ADMIN")))
         .andExpect(status().isOk());
@@ -105,7 +113,7 @@ class AccessTest {
 
   @Test
   void analystCannotAdminister() throws Exception {
-    mvc.perform(get("/api/v1/admin/summary").with(analyst(0)))
+    mvc.perform(get("/api/v1/admin/summary").with(analyst(ALICE_SUBJECT)))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
   }

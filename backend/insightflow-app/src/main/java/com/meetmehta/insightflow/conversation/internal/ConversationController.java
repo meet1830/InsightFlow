@@ -6,9 +6,9 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/conversations")
 class ConversationController {
-  private final Conversations service;
+  private final ConversationService service;
 
-  ConversationController(Conversations service) {
+  ConversationController(ConversationService service) {
     this.service = service;
   }
 
