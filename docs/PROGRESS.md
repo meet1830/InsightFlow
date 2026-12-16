@@ -14,13 +14,15 @@
 | Approved local setup | Native Spring Boot and Vite for development. Docker, Docker Compose and Nginx for demos and smoke tests from F001. |
 | Approved layout | `backend/insightflow-app/` and `frontend/`. Add `backend/analytics-service/` in F031 and `backend/reporting-worker/` in F019. |
 | Approved architecture | V0.1 modular monolith with local analytics. Extract the Analytics Service using gRPC and Protobuf in V0.2 after F013 and before F014. |
-| Active feature | None |
-| Pending manual verification | None |
-| Blockers and technical debt | Repeat `./ops/scripts/smoke.sh` after Docker Desktop resumes. Hosted Actions pending a remote. |
+| Active feature | [F003 Synthetic analytics dataset and reference calculations](features/F003-synthetic-analytics-dataset.md) — Awaiting manual testing |
+| Pending manual verification | F003 dataset and reference results |
+| Blockers and technical debt | Hosted Actions pending a remote. |
 
-**Next action.** Discuss F003 Synthetic analytics dataset and reference calculations.
+**Next action.** Root Compose integration and smoke checks passed. Developer to review the F003 checklist and confirm acceptance.
 
 ## Pending decisions
+
+No pending F003 design decisions.
 
 Defer RPC contract details and service authentication to F031.
 
@@ -32,7 +34,6 @@ Leave database access, model provider and retrieval choices to their respective 
 
 [Release goal](REQUIREMENTS.md#3-v01-core) — Demonstrate a secure question-to-chart workflow with verifiable answers.
 
-- F003 Synthetic analytics dataset and reference calculations
 - F004 Database connectivity and schema discovery
 - F005 Spring AI integration
 - F006 Structured query planning

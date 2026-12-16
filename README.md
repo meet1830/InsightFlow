@@ -66,3 +66,20 @@ Run from the root. The smoke test needs Docker Compose, Bash, OpenSSL, curl and 
 Maven checks formatting, module boundaries, the Spring context and HTTP behavior. Open `backend/insightflow-app/target/site/jacoco/index.html` for coverage. Run `./mvnw spotless:apply` in the application directory to format Java. Frontend checks cover types, lint, formatting, component tests and the production build.
 
 The [CI workflow](.github/workflows/ci.yml) runs both builds in parallel before the smoke test. See the [F001 record](docs/features/F001-project-foundation.md) for design decisions and manual acceptance.
+
+## Synthetic analytics database
+
+The root [compose.yaml](compose.yaml) starts the frontend, backend and Keycloak by default. The `analytics` profile adds PostgreSQL. The `setup` profile includes PostgreSQL and the one-off Flyway job. Both database services use an internal network with no published ports.
+
+Use the helper from the repository root to supply the database password and target only the analytics services. It works without the application’s `.env`. Keep the generated, ignored `ops/analytics/.env.dataset` with the database volume.
+
+```bash
+./ops/scripts/analytics.sh migrate  # Start PostgreSQL and apply pending migrations
+./ops/scripts/analytics.sh setup    # Migrate and replace the demo rows
+./ops/scripts/analytics.sh verify   # Check the current dataset
+./ops/scripts/analytics.sh stop     # Stop only PostgreSQL and retain its volume
+```
+
+**Both `setup` and `test` replace all rows in the eight demo tables.** Run `./ops/scripts/analytics.sh test` to verify two complete migration and seed cycles. The root project uses a new volume. If you ran the former standalone project, its volume remains separate. Run setup once to recreate the synthetic data.
+
+See [F003](docs/features/F003-synthetic-analytics-dataset.md) for expected results and metric definitions.

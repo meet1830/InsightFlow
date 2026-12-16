@@ -41,3 +41,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: ./ops/scripts/smoke.sh
+  analytics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./ops/scripts/analytics.sh test
