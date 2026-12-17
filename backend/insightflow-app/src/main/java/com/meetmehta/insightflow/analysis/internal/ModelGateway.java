@@ -11,7 +11,12 @@ interface ModelGateway {
 
   <T> T generate(Prompt<T> prompt, String input);
 
+  interface Correctable {
+    boolean canCorrectFormat();
+  }
+
   enum Failure {
+    JSON_FENCE,
     DISABLED,
     AUTHENTICATION,
     MODEL_UNAVAILABLE,

@@ -19,11 +19,11 @@
 | Pending manual verification | None |
 | Blockers and technical debt | R6 — Separate analytics and application database health indicators when application persistence arrives. |
 
-**Next action.** Start discussion for F006 structured query planning.
+**Next action.** Start discussion for F007 query validation and read-only execution.
 
 ## Pending decisions
 
-Define the F006 plan vocabulary, clarification rules and correction budget. Revisit jOOQ in F007. Defer retrieval design to F009–F010 and RPC contract details and service authentication to F031.
+Define F007 validation, authorization and execution limits. Compare jOOQ with Spring JDBC. Defer retrieval design to F009–F010 and RPC contract details and service authentication to F031.
 
 ## Backlog
 
@@ -31,7 +31,6 @@ Define the F006 plan vocabulary, clarification rules and correction budget. Revi
 
 [Release goal](REQUIREMENTS.md#3-v01-core) — Demonstrate a secure question-to-chart workflow with verifiable answers.
 
-- F006 Structured query planning
 - F007 Query validation and read-only execution
 - F008 Analytics workspace, streaming and charts
 - F009 Schema RAG
@@ -77,6 +76,7 @@ Define the F006 plan vocabulary, clarification rules and correction budget. Revi
 - [F003 Synthetic analytics dataset and reference calculations](features/F003-synthetic-analytics-dataset.md) — Accepted on 2026-12-16 after manual verification of F003 and the cleanup.
 - [F004 Database connectivity and schema discovery](features/F004-database-connectivity-schema-discovery.md) — Accepted on 2026-12-17 after manual testing and R1–R5 regressions.
 - [F005 Spring AI integration](features/F005-spring-ai-integration.md) — Accepted on 2026-12-17 after automated and live Gemini verification.
+- [F006 Structured query planning](features/F006-structured-query-planning.md) — Accepted on 2026-12-17 after offline checks and live Gemini verification.
 
 ## Tracker maintenance
 
