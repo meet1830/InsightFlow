@@ -103,3 +103,13 @@ export ANALYTICS_PASSWORD="$(cut -d= -f2 ops/analytics/.env.reader)"
 ```
 
 Run `./ops/scripts/test-discovery.sh` with Docker and Java 25 for the isolated PostgreSQL integration suite. It creates a disposable Compose project using loopback port 55439 (override with `TEST_ANALYTICS_PORT`) and removes its volume on exit.
+
+## Gemini chat integration
+
+Normal verification and the Compose demo run with AI disabled. F005 has no chat endpoint. To check the real adapter, set `GEMINI_API_KEY` in your shell or add one unquoted `GEMINI_API_KEY=...` line to the ignored root `.env`. Keep `.env.example` blank. Run from the root with Java 25.
+
+```sh
+./ops/scripts/test-gemini.sh
+```
+
+This uses Gemini API quota. The test enables AI in an isolated Spring context, sends “Show sales in Maharashtra” and expects a typed region of Maharashtra. Look for `outcome="SUCCESS"` and a passing test. The helper reads only the API key from the file. The normal backend requires explicit `AI_ENABLED=true` and an exported `GEMINI_API_KEY` to enable the client. Set `AI_MODEL` to override the default `gemini-3.5-flash-lite`. See the [F005 checks](docs/features/F005-spring-ai-integration.md#manual-checks) for offline tests and failure cases.

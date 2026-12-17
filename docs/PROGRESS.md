@@ -14,15 +14,16 @@
 | Approved local setup | Native Spring Boot and Vite for development. Docker, Docker Compose and Nginx for demos and smoke tests from F001. |
 | Approved layout | `backend/insightflow-app/` and `frontend/`. Add `backend/analytics-service/` in F031 and `backend/reporting-worker/` in F019. |
 | Approved architecture | V0.1 modular monolith with local analytics. Extract the Analytics Service using gRPC and Protobuf in V0.2 after F013 and before F014. |
+| Approved AI integration | Spring AI 2.1.0 with Gemini 3.5 Flash-Lite behind an internal gateway. Live access is opt-in. |
 | Active feature | None |
 | Pending manual verification | None |
 | Blockers and technical debt | R6 — Separate analytics and application database health indicators when application persistence arrives. |
 
-**Next action.** Start the F005 Spring AI integration discussion.
+**Next action.** Start discussion for F006 structured query planning.
 
 ## Pending decisions
 
-Choose the first model provider in F005. Revisit jOOQ in F007. Defer retrieval choices to F009–F010 and RPC contract details and service authentication to F031.
+Define the F006 plan vocabulary, clarification rules and correction budget. Revisit jOOQ in F007. Defer retrieval design to F009–F010 and RPC contract details and service authentication to F031.
 
 ## Backlog
 
@@ -30,7 +31,6 @@ Choose the first model provider in F005. Revisit jOOQ in F007. Defer retrieval c
 
 [Release goal](REQUIREMENTS.md#3-v01-core) — Demonstrate a secure question-to-chart workflow with verifiable answers.
 
-- F005 Spring AI integration
 - F006 Structured query planning
 - F007 Query validation and read-only execution
 - F008 Analytics workspace, streaming and charts
@@ -76,6 +76,7 @@ Choose the first model provider in F005. Revisit jOOQ in F007. Defer retrieval c
 - [F002 Authentication and authorization](features/F002-authentication-authorization.md) — Accepted on 2026-12-16 after manual testing.
 - [F003 Synthetic analytics dataset and reference calculations](features/F003-synthetic-analytics-dataset.md) — Accepted on 2026-12-16 after manual verification of F003 and the cleanup.
 - [F004 Database connectivity and schema discovery](features/F004-database-connectivity-schema-discovery.md) — Accepted on 2026-12-17 after manual testing and R1–R5 regressions.
+- [F005 Spring AI integration](features/F005-spring-ai-integration.md) — Accepted on 2026-12-17 after automated and live Gemini verification.
 
 ## Tracker maintenance
 
