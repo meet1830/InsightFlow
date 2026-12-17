@@ -19,6 +19,7 @@ jobs:
           cache-dependency-path: backend/insightflow-app/pom.xml
       - run: ./mvnw -B -ntp verify
         working-directory: backend/insightflow-app
+      - run: ./ops/scripts/test-discovery.sh
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 10

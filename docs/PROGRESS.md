@@ -14,17 +14,19 @@
 | Approved local setup | Native Spring Boot and Vite for development. Docker, Docker Compose and Nginx for demos and smoke tests from F001. |
 | Approved layout | `backend/insightflow-app/` and `frontend/`. Add `backend/analytics-service/` in F031 and `backend/reporting-worker/` in F019. |
 | Approved architecture | V0.1 modular monolith with local analytics. Extract the Analytics Service using gRPC and Protobuf in V0.2 after F013 and before F014. |
-| Active feature | None |
-| Pending manual verification | None |
-| Blockers and technical debt | No known blockers. Hosted CI pending the F003 pull request. |
+| Active feature | [F004 Database connectivity and schema discovery](features/F004-database-connectivity-schema-discovery.md) — Awaiting manual testing |
+| Pending manual verification | Developer reported manual checks passed. Final acceptance pending after R1–R5. |
+| Blockers and technical debt | R6 — Separate analytics and application database health indicators when application persistence arrives. |
 
-**Next action.** After the developer merges the F003 pull request, discuss F004 Database connectivity and schema discovery.
+**Next action.** Confirm final F004 acceptance. Local commit authorized after successful regressions. Push only on request.
 
 ## Pending decisions
 
 Defer RPC contract details and service authentication to F031.
 
-Leave database access, model provider and retrieval choices to their respective features. See [recommended system design](REQUIREMENTS.md#6-recommended-system-design) for the starting proposals.
+F004 design approved on 2026-12-17. Use Spring JDBC `JdbcClient`, the PostgreSQL driver and a dedicated HikariCP pool. Revisit jOOQ in F007.
+
+Leave model provider and retrieval choices to their respective features. See [recommended system design](REQUIREMENTS.md#6-recommended-system-design) for the starting proposals.
 
 ## Backlog
 
@@ -32,7 +34,6 @@ Leave database access, model provider and retrieval choices to their respective 
 
 [Release goal](REQUIREMENTS.md#3-v01-core) — Demonstrate a secure question-to-chart workflow with verifiable answers.
 
-- F004 Database connectivity and schema discovery
 - F005 Spring AI integration
 - F006 Structured query planning
 - F007 Query validation and read-only execution

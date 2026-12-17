@@ -27,7 +27,12 @@ services:
       timeout: 4s
       retries: 24
   backend:
+    networks: [default, analytics]
+    env_file:
+      - path: ./ops/analytics/.env.reader
+        required: false
     environment:
+      ANALYTICS_URL: jdbc:postgresql://analytics-postgres:5432/analytics
       BFF_SECRET: ${BFF_SECRET:-}
       APP_URL: http://127.0.0.1:${WEB_PORT:-8081}
       ISSUER_BASE: http://127.0.0.1:${IDP_PORT:-8180}

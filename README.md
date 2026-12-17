@@ -21,7 +21,7 @@ Open [InsightFlow](http://127.0.0.1:8081) using that exact hostname. Select **Si
 | --- | --- | --- |
 | alice | ALICE_PASSWORD | Monthly revenue, conversation 101 |
 | bob | BOB_PASSWORD | Returns, conversation 102 |
-| admin | ADMIN_PASSWORD | Administration summary only |
+| admin | ADMIN_PASSWORD | Administration summary and schema management |
 
 Select **Sign out**, then confirm logout in Keycloak to end single sign-on before switching accounts. Closing the confirmation screen leaves Keycloak signed in even though the app session is invalid. The [manual checklist](docs/features/F002-authentication-authorization.md#manual-acceptance) includes access-denial experiments.
 
@@ -69,7 +69,7 @@ The [CI workflow](.github/workflows/ci.yml) runs both builds in parallel before 
 
 ## Synthetic analytics database
 
-The root [compose.yaml](compose.yaml) starts the frontend, backend and Keycloak by default. The `analytics` profile adds PostgreSQL. The `setup` profile includes PostgreSQL and the one-off Flyway job. Both database services use an internal network with no published ports.
+The root [compose.yaml](compose.yaml) starts the frontend, backend and Keycloak by default. The `analytics` profile adds PostgreSQL. The `setup` profile includes PostgreSQL and the one-off Flyway job. By default both database services use an internal network with no published ports. The backend joins that network for read-only discovery.
 
 Use the helper from the repository root to supply the database password and target only the analytics services. It works without the application’s `.env`. Keep the generated, ignored `ops/analytics/.env.dataset` with the database volume. If that file goes missing, restore the original password file before migration. Generating a new password cannot change credentials on an initialized volume.
 
@@ -83,3 +83,23 @@ Use the helper from the repository root to supply the database password and targ
 **Both `setup` and `test` replace all rows in the eight demo tables.** Run `./ops/scripts/analytics.sh test` to verify two complete migration and seed cycles. The root project uses a new volume. If you ran the former standalone project, its volume remains separate. Run setup once to recreate the synthetic data.
 
 See [F003](docs/features/F003-synthetic-analytics-dataset.md) for expected results and metric definitions.
+
+## Schema discovery
+
+With the demo credentials configured, run these commands from the root. Migration preserves existing rows and creates a private, ignored `ops/analytics/.env.reader`. Only the reader password goes to the backend. Recreate the backend after changing it.
+
+```sh
+./ops/scripts/analytics.sh migrate
+docker compose up -d --build --wait
+```
+
+Sign in as `admin`. Open [/api/v1/admin/schema](http://127.0.0.1:8081/api/v1/admin/schema) on the same origin. Expect eight tables and a content version. See the [manual checks](docs/features/F004-database-connectivity-schema-discovery.md#manual-checks) for refresh and recovery.
+
+For native Spring Boot, run the following in the same shell before the normal backend start. The extra Compose network publishes PostgreSQL on loopback port 55432. Run the normal migration command again to return to internal networking.
+
+```sh
+NATIVE_ANALYTICS=1 ./ops/scripts/analytics.sh migrate
+export ANALYTICS_PASSWORD="$(cut -d= -f2 ops/analytics/.env.reader)"
+```
+
+Run `./ops/scripts/test-discovery.sh` with Docker and Java 25 for the isolated PostgreSQL integration suite. It creates a disposable Compose project using loopback port 55439 (override with `TEST_ANALYTICS_PORT`) and removes its volume on exit.
