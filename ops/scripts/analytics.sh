@@ -4,7 +4,11 @@ cd "$(dirname "$0")/../analytics"
 umask 077
 
 dataset_compose() {
-  docker compose -f ../../compose.yaml --profile analytics --profile setup "$@"
+  local files=(-f ../../compose.yaml)
+  if [[ "${NATIVE_ANALYTICS:-0}" == 1 ]]; then
+    files+=(-f ../../ops/analytics/native.yaml)
+  fi
+  docker compose "${files[@]}" --profile analytics --profile setup "$@"
 }
 
 load_dataset_password() {
@@ -29,10 +33,43 @@ dataset_sql() {
   dataset_compose exec -T analytics-postgres psql -X -U postgres -d analytics -v ON_ERROR_STOP=1
 }
 
+start_postgres() {
+  local output status
+  if output=$(dataset_compose up -d --wait analytics-postgres 2>&1); then
+    printf '%s\n' "$output"
+    return 0
+  else
+    status=$?
+  fi
+  # A stopped container can retain a deleted network ID after Compose recreates the network.
+  if [[ "$output" =~ network[[:space:]][0-9a-f]{64}[[:space:]]not[[:space:]]found ]]; then
+    echo 'Stale Docker network. Recreating only analytics-postgres with its existing data volume.' >&2
+    dataset_compose up -d --wait --force-recreate --no-deps analytics-postgres
+  else
+    printf '%s\n' "$output" >&2
+    return "$status"
+  fi
+}
+
 migrate_dataset() {
+  # Validate before Compose loads the reader env file or psql consumes any input.
+  local password
+  if [[ ! -f .env.reader ]]; then
+    password=$(openssl rand -hex 24)
+    (set -C; printf 'ANALYTICS_PASSWORD=%s\n' "$password" > .env.reader)
+  fi
+  if ! password=$(LC_ALL=C awk '
+      NR == 1 && /^ANALYTICS_PASSWORD=[0-9a-f]+$/ { sub(/^ANALYTICS_PASSWORD=/, ""); value = $0 }
+      END { if (NR != 1 || length(value) != 48) exit 1; print value }
+    ' .env.reader); then
+    echo 'Invalid ops/analytics/.env.reader. Expected one ANALYTICS_PASSWORD entry with 48 lowercase hex digits.' >&2
+    exit 1
+  fi
   load_dataset_password
-  dataset_compose up -d --wait analytics-postgres
+  start_postgres
   dataset_compose run --rm --no-deps analytics-flyway
+  # psql hashes the password before sending it to PostgreSQL.
+  printf '\\password analytics_reader\n%s\n%s\n' "$password" "$password" | dataset_sql
 }
 
 prepare_dataset() {

@@ -5,6 +5,10 @@ spring:
   application:
     name: InsightFlow
 management:
+  # Analytics loads on demand and must not gate sign-in.
+  health:
+    db:
+      enabled: false
   endpoints:
     web:
       exposure:

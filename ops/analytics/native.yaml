@@ -1,0 +1,7 @@
+services:
+  analytics-postgres:
+    networks: [native-analytics]
+    ports:
+      - "127.0.0.1:${ANALYTICS_PORT:-55432}:5432"
+networks:
+  native-analytics: {}
