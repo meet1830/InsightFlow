@@ -73,12 +73,14 @@ During F004–F007, keep schema discovery and execution behind an in-process Jav
 
 For the first demo question the plan should identify net revenue as the metric, month as the grouping, Maharashtra as a filter and six completed months as the time window. Java resolves the approved calculation and date bounds. A chart suggestion has no authority over the query. This design makes the supported operations and their tests explicit.
 
+F006 starts with monthly net revenue trends and top-N category return rates. Ask for missing required values, including the period. Show analysts any assumptions and their actual values alongside clarifications and answers, including default scope and resolved dates when applicable. F006 carries this information in the response, F008 displays it and F011 identifies values carried forward from context.
+
 **F007 Validation and execution.** Validate structure, supported operations, current permissions, allowed joins, identifiers and complexity before contacting the analytics database. Map names to application-owned definitions and bind filter values as parameters. Use a read-only account, query timeout and row limit. Never offer an unrestricted SQL execution endpoint.
 
 | Condition | Required behavior |
 | --- | --- |
 | Ambiguous metric, date or missing business definition | Ask a focused clarification or explain what is missing. Do not invent a definition. |
-| Malformed but correctable output | Allow bounded correction, revalidate the entire plan and stop when the same failure recurs. Decide the retry budget in F006. |
+| Malformed but correctable output | Allow bounded correction, revalidate the entire plan and stop when the same failure recurs. F006 permits one extra call for an otherwise valid draft wrapped in a Markdown JSON fence. |
 | Forbidden data or operation | Deny before execution. Never retry through another tool or seek approval to bypass the restriction. |
 | Empty result | Display an empty state. A missing row does not establish a numeric zero. |
 | Timeout, cancellation or provider failure | End with a clear status, preserve useful history and avoid presenting incomplete work as a successful answer. |

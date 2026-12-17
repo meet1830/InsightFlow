@@ -29,6 +29,10 @@ final class SpringAiModelGateway implements ModelGateway {
   private static final JsonMapper json =
       JsonMapper.builder()
           .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+          .enable(tools.jackson.databind.cfg.EnumFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
+          .withCoercionConfig(
+              LogicalType.Enum,
+              config -> config.setCoercion(CoercionInputShape.Integer, CoercionAction.Fail))
           .withCoercionConfig(
               LogicalType.Textual,
               config ->
@@ -100,8 +104,18 @@ final class SpringAiModelGateway implements ModelGateway {
 
   private static <T> T decode(Class<T> type, String text) {
     try {
+      // Only an otherwise valid draft wrapped in one Markdown fence qualifies.
+      var body = text.strip();
+      if (body.startsWith("```json\n") && body.endsWith("\n```") && body.length() > 12) {
+        var draft = json.readValue(body.substring(8, body.length() - 4), type);
+        if (draft instanceof Correctable eligible && eligible.canCorrectFormat())
+          throw new ModelException(Failure.JSON_FENCE);
+        throw new ModelException(Failure.INVALID_RESPONSE);
+      }
       var value = json.readValue(text, type);
       if (value != null) return value;
+    } catch (ModelException failure) {
+      throw failure;
     } catch (RuntimeException ignored) {
       // Never forward parsing diagnostics containing model output.
     }

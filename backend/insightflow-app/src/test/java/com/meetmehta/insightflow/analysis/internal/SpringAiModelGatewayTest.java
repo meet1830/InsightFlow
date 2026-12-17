@@ -29,12 +29,25 @@ class SpringAiModelGatewayTest {
   static final String VALID = "{\"region\":\"Maharashtra\"}";
 
   private Region call(int status, String body, int timeout) throws Exception {
+    return withServer(
+        status,
+        i -> body,
+        timeout,
+        gateway -> gateway.generate(PROMPT, "private-question {literal}"));
+  }
+
+  private <T> T withServer(
+      int status,
+      java.util.function.IntFunction<String> replies,
+      int timeout,
+      java.util.function.Function<ModelGateway, T> execute)
+      throws Exception {
     var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     server.createContext(
         "/",
         exchange -> {
           try (exchange) {
-            calls.incrementAndGet();
+            String body = replies.apply(calls.incrementAndGet());
             request.set(
                 exchange.getRequestURI().getPath()
                     + new String(exchange.getRequestBody().readAllBytes()));
@@ -58,9 +71,60 @@ class SpringAiModelGatewayTest {
             HttpOptions.builder()
                 .baseUrl("http://127.0.0.1:" + server.getAddress().getPort())
                 .timeout(timeout))) {
-      return new SpringAiModelGateway(client, MODEL).generate(PROMPT, "private-question {literal}");
+      return execute.apply(new SpringAiModelGateway(client, MODEL));
     } finally {
       server.stop(0);
+    }
+  }
+
+  private static final String TREND =
+      """
+    {"action":"TREND","period":"6M","size":"","state":"MAHARASHTRA","view":"AUTO"}
+    """;
+
+  private com.meetmehta.insightflow.analysis.api.QueryPlanner.Result plan(
+      String first, String second) throws Exception {
+    return withServer(
+        200,
+        i -> response(i == 1 ? first : second, "STOP", false),
+        5000,
+        gateway ->
+            new StructuredQueryPlanner(
+                    StructuredQueryPlannerTest::snapshot, gateway, new JsonMapper())
+                .plan("private-question"));
+  }
+
+  @Test
+  void correctsOnlyFencedJsonWithoutReplayingIt(CapturedOutput logs) throws Exception {
+    var result = plan("```json\n" + TREND + "```", TREND);
+    assertThat(result)
+        .isInstanceOf(com.meetmehta.insightflow.analysis.api.QueryPlanner.Candidate.class);
+    assertThat(calls.get()).isEqualTo(2);
+    assertThat(request.get())
+        .contains("JSON_ONLY", "private-question", "responseJsonSchema", "2026-12-01")
+        .doesNotContain("```json", "private metadata");
+    assertThat(logs.getAll())
+        .contains("JSON_FENCE", "plan-v1")
+        .doesNotContain("private-question", "MAHARASHTRA");
+  }
+
+  @Test
+  void rejectsUntrustedReplacementAndUnexpectedFields() throws Exception {
+    var sql = TREND.replace("}", ",\"sql\":\"private SQL\"}");
+    assertThat(plan("```json\n" + TREND + "```", sql))
+        .isEqualTo(com.meetmehta.insightflow.analysis.api.QueryPlanner.Stopped.INVALID_RESPONSE);
+    assertThat(calls.get()).isEqualTo(2);
+    for (String bad :
+        new String[] {
+          sql,
+          "```json\n" + sql + "```",
+          "```json\n" + TREND.replace("TREND", "DENIED") + "```",
+          TREND.replace("\"TREND\"", "0")
+        }) {
+      calls.set(0);
+      assertThat(plan(bad, TREND))
+          .isEqualTo(com.meetmehta.insightflow.analysis.api.QueryPlanner.Stopped.INVALID_RESPONSE);
+      assertThat(calls.get()).isOne();
     }
   }
 

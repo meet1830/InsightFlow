@@ -112,4 +112,6 @@ Normal verification and the Compose demo run with AI disabled. F005 has no chat 
 ./ops/scripts/test-gemini.sh
 ```
 
-This uses Gemini API quota. The test enables AI in an isolated Spring context, sends “Show sales in Maharashtra” and expects a typed region of Maharashtra. Look for `outcome="SUCCESS"` and a passing test. The helper reads only the API key from the file. The normal backend requires explicit `AI_ENABLED=true` and an exported `GEMINI_API_KEY` to enable the client. Set `AI_MODEL` to override the default `gemini-3.5-flash-lite`. See the [F005 checks](docs/features/F005-spring-ai-integration.md#manual-checks) for offline tests and failure cases.
+For the F006 monthly net revenue question, run `./ops/scripts/test-gemini.sh planning` from the repository root. The helper exports the key for Maven. Running Maven directly requires the key already exported in the same shell. The planning test checks Maharashtra and June through November 2026.
+
+This uses Gemini API quota. The default test enables AI in an isolated Spring context, sends “Show sales in Maharashtra” and expects a typed region of Maharashtra. Look for `outcome="SUCCESS"` and a passing test. The helper reads only the API key from the file. The normal backend requires explicit `AI_ENABLED=true` and an exported `GEMINI_API_KEY` to enable the client. Set `AI_MODEL` to override the default `gemini-3.5-flash-lite`. See the [F005 checks](docs/features/F005-spring-ai-integration.md#manual-checks) for offline tests and failure cases.
