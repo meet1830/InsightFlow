@@ -14,19 +14,16 @@
 | Approved local setup | Native Spring Boot and Vite for development. Docker, Docker Compose and Nginx for demos and smoke tests from F001. |
 | Approved layout | `backend/insightflow-app/` and `frontend/`. Add `backend/analytics-service/` in F031 and `backend/reporting-worker/` in F019. |
 | Approved architecture | V0.1 modular monolith with local analytics. Extract the Analytics Service using gRPC and Protobuf in V0.2 after F013 and before F014. |
-| Active feature | [F004 Database connectivity and schema discovery](features/F004-database-connectivity-schema-discovery.md) — Awaiting manual testing |
-| Pending manual verification | Developer reported manual checks passed. Final acceptance pending after R1–R5. |
+| Approved AI integration | Spring AI 2.1.0 with Gemini 3.5 Flash-Lite behind an internal gateway. Live access is opt-in. |
+| Active feature | None |
+| Pending manual verification | None |
 | Blockers and technical debt | R6 — Separate analytics and application database health indicators when application persistence arrives. |
 
-**Next action.** Confirm final F004 acceptance. Local commit authorized after successful regressions. Push only on request.
+**Next action.** Start discussion for F006 structured query planning.
 
 ## Pending decisions
 
-Defer RPC contract details and service authentication to F031.
-
-F004 design approved on 2026-12-17. Use Spring JDBC `JdbcClient`, the PostgreSQL driver and a dedicated HikariCP pool. Revisit jOOQ in F007.
-
-Leave model provider and retrieval choices to their respective features. See [recommended system design](REQUIREMENTS.md#6-recommended-system-design) for the starting proposals.
+Define the F006 plan vocabulary, clarification rules and correction budget. Revisit jOOQ in F007. Defer retrieval design to F009–F010 and RPC contract details and service authentication to F031.
 
 ## Backlog
 
@@ -34,7 +31,6 @@ Leave model provider and retrieval choices to their respective features. See [re
 
 [Release goal](REQUIREMENTS.md#3-v01-core) — Demonstrate a secure question-to-chart workflow with verifiable answers.
 
-- F005 Spring AI integration
 - F006 Structured query planning
 - F007 Query validation and read-only execution
 - F008 Analytics workspace, streaming and charts
@@ -79,6 +75,8 @@ Leave model provider and retrieval choices to their respective features. See [re
 - [F001 Project foundation](features/F001-project-foundation.md) — Accepted on 2026-12-15 after manual testing.
 - [F002 Authentication and authorization](features/F002-authentication-authorization.md) — Accepted on 2026-12-16 after manual testing.
 - [F003 Synthetic analytics dataset and reference calculations](features/F003-synthetic-analytics-dataset.md) — Accepted on 2026-12-16 after manual verification of F003 and the cleanup.
+- [F004 Database connectivity and schema discovery](features/F004-database-connectivity-schema-discovery.md) — Accepted on 2026-12-17 after manual testing and R1–R5 regressions.
+- [F005 Spring AI integration](features/F005-spring-ai-integration.md) — Accepted on 2026-12-17 after automated and live Gemini verification.
 
 ## Tracker maintenance
 
