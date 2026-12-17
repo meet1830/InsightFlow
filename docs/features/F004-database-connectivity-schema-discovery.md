@@ -1,6 +1,6 @@
 # F004 — Database connectivity and schema discovery
 
-**Awaiting manual testing · 2026-12-17** · The developer explicitly approved all three recommendations for direct metadata access, least privilege and simple single-instance refresh.
+**Done · Accepted on 2026-12-17** · The developer explicitly approved all three recommendations for direct metadata access, least privilege and simple single-instance refresh.
 
 ## Goal and dependencies
 
@@ -86,4 +86,8 @@ The developer reported successful manual testing, requested R1–R5 and authoriz
 - Passed `./mvnw -ntp spotless:apply clean verify` in the backend. All 20 tests passed with no skips. Spotless, ArchUnit and JaCoCo reporting completed.
 - Passed `./ops/scripts/test-discovery.sh`. All three real PostgreSQL tests passed with no skips, along with credential validation, seed replay, reference calculations and stale network recovery. Confirmed all four expected failure categories across both test logs.
 - Passed `./ops/scripts/smoke.sh`, including the backend outage and recovery. Shell syntax and whitespace checks passed.
-- Final acceptance remains with the developer. Hosted CI has not run for this local commit.
+- Hosted CI was unverified at local handoff.
+
+## Acceptance · 2026-12-17
+
+The developer explicitly accepted F004 after manual testing and the R1–R5 regressions. Implementation and tests are in `d888fbf`. Carry R6 forward until application persistence arrives. Next up is F005 Spring AI integration.

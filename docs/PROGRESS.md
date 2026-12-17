@@ -14,19 +14,15 @@
 | Approved local setup | Native Spring Boot and Vite for development. Docker, Docker Compose and Nginx for demos and smoke tests from F001. |
 | Approved layout | `backend/insightflow-app/` and `frontend/`. Add `backend/analytics-service/` in F031 and `backend/reporting-worker/` in F019. |
 | Approved architecture | V0.1 modular monolith with local analytics. Extract the Analytics Service using gRPC and Protobuf in V0.2 after F013 and before F014. |
-| Active feature | [F004 Database connectivity and schema discovery](features/F004-database-connectivity-schema-discovery.md) — Awaiting manual testing |
-| Pending manual verification | Developer reported manual checks passed. Final acceptance pending after R1–R5. |
+| Active feature | None |
+| Pending manual verification | None |
 | Blockers and technical debt | R6 — Separate analytics and application database health indicators when application persistence arrives. |
 
-**Next action.** Confirm final F004 acceptance. Local commit authorized after successful regressions. Push only on request.
+**Next action.** Start the F005 Spring AI integration discussion.
 
 ## Pending decisions
 
-Defer RPC contract details and service authentication to F031.
-
-F004 design approved on 2026-12-17. Use Spring JDBC `JdbcClient`, the PostgreSQL driver and a dedicated HikariCP pool. Revisit jOOQ in F007.
-
-Leave model provider and retrieval choices to their respective features. See [recommended system design](REQUIREMENTS.md#6-recommended-system-design) for the starting proposals.
+Choose the first model provider in F005. Revisit jOOQ in F007. Defer retrieval choices to F009–F010 and RPC contract details and service authentication to F031.
 
 ## Backlog
 
@@ -79,6 +75,7 @@ Leave model provider and retrieval choices to their respective features. See [re
 - [F001 Project foundation](features/F001-project-foundation.md) — Accepted on 2026-12-15 after manual testing.
 - [F002 Authentication and authorization](features/F002-authentication-authorization.md) — Accepted on 2026-12-16 after manual testing.
 - [F003 Synthetic analytics dataset and reference calculations](features/F003-synthetic-analytics-dataset.md) — Accepted on 2026-12-16 after manual verification of F003 and the cleanup.
+- [F004 Database connectivity and schema discovery](features/F004-database-connectivity-schema-discovery.md) — Accepted on 2026-12-17 after manual testing and R1–R5 regressions.
 
 ## Tracker maintenance
 
