@@ -132,8 +132,17 @@ class StructuredQueryPlannerTest {
   }
 
   @Test
+  void largerRequestsPreserveRequestedBounds() {
+    var draft = new PlanDraft(Action.RANKING, State.ALL_AUTHORIZED, "10000M", "100", View.AUTO);
+    assertThat(draft.canCorrectFormat()).isTrue();
+    assertThat(((Candidate) ask("Rank categories", draft)).plan().limit()).isEqualTo(100);
+    assertThat(PlanningPeriod.resolve("2147483648M", PlanningPeriod.DEMO_DATE)).isNull();
+    assertThat(PlanningPeriod.resolve("2147483647M", PlanningPeriod.DEMO_DATE)).isNull();
+  }
+
+  @Test
   void neverSilentlyClampsOrGuesses() {
-    for (String size : List.of("", "11", "0")) {
+    for (String size : List.of("", "-1", "0", "2147483648")) {
       assertThat(
               ((Clarification)
                       ask(

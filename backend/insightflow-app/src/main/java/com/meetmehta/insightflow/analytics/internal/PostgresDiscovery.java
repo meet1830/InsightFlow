@@ -10,7 +10,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 class PostgresDiscovery {
   private static final Logger log = LoggerFactory.getLogger(PostgresDiscovery.class);
-  private static final Map<String, Set<String>> COLUMNS =
+  static final Map<String, Set<String>> COLUMNS =
       Map.of(
           "regions", Set.of("id", "state_name"),
           "customers", Set.of("id", "segment"),
@@ -21,7 +21,7 @@ class PostgresDiscovery {
           "payments", Set.of("id", "order_id", "amount", "status"),
           "returns", Set.of("id", "item_id", "quantity", "refund_amount", "status", "settled_at"));
 
-  private static final Map<String, String> REFERENCES =
+  static final Map<String, String> REFERENCES =
       Map.of(
           "products.category_id", "categories.id",
           "orders.customer_id", "customers.id",

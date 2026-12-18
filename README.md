@@ -104,6 +104,19 @@ export ANALYTICS_PASSWORD="$(cut -d= -f2 ops/analytics/.env.reader)"
 
 Run `./ops/scripts/test-discovery.sh` with Docker and Java 25 for the isolated PostgreSQL integration suite. It creates a disposable Compose project using loopback port 55439 (override with `TEST_ANALYTICS_PORT`) and removes its volume on exit.
 
+## Query validation and execution
+
+The [F007 Java API](docs/features/F007-query-validation-and-read-only-execution.md) accepts a structured plan from F006 under an analyst identity. Run `./ops/scripts/test-discovery.sh` to test both queries against the isolated PostgreSQL fixture without a model key. The workspace arrives in F008.
+
+| Backend setting | Default | Purpose |
+| --- | --- | --- |
+| `ANALYTICS_STATES` | `MAHARASHTRA,KARNATAKA` | Shared analyst shipping states |
+| `ANALYTICS_POOL_SIZE` | `3` | Connections shared by discovery and execution |
+| `ANALYTICS_STATEMENT_TIMEOUT_MS` | `3000` | PostgreSQL statement timeout inside each execution transaction |
+| `ANALYTICS_BATCH_SIZE` | `500` | JDBC fetch size and maximum rows per callback |
+
+Set these in the backend process environment. Pool wait and socket timeouts remain four and five seconds respectively. A slow callback holds a connection until it returns. Consume each batch promptly and discard provisional results if execution fails.
+
 ## Gemini chat integration
 
 Normal verification and the Compose demo run with AI disabled. F005 has no chat endpoint. To check the real adapter, set `GEMINI_API_KEY` in your shell or add one unquoted `GEMINI_API_KEY=...` line to the ignored root `.env`. Keep `.env.example` blank. Run from the root with Java 25.

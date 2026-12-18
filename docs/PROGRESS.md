@@ -19,11 +19,11 @@
 | Pending manual verification | None |
 | Blockers and technical debt | R6 — Separate analytics and application database health indicators when application persistence arrives. |
 
-**Next action.** Start discussion for F007 query validation and read-only execution.
+**Next action.** The developer will push F007 and merge it into `main`. After the merge, update local `main`, create the F008 task branch from it and start discussion of the analytics workspace, streaming and charts.
 
 ## Pending decisions
 
-Define F007 validation, authorization and execution limits. Compare jOOQ with Spring JDBC. Defer retrieval design to F009–F010 and RPC contract details and service authentication to F031.
+F008 needs a streaming contract for provisional batches, terminal outcomes and cancellation. Defer retrieval design to F009–F010 and RPC contract details and service authentication to F031.
 
 ## Backlog
 
@@ -31,7 +31,6 @@ Define F007 validation, authorization and execution limits. Compare jOOQ with Sp
 
 [Release goal](REQUIREMENTS.md#3-v01-core) — Demonstrate a secure question-to-chart workflow with verifiable answers.
 
-- F007 Query validation and read-only execution
 - F008 Analytics workspace, streaming and charts
 - F009 Schema RAG
 - F010 Business knowledge RAG
@@ -77,6 +76,7 @@ Define F007 validation, authorization and execution limits. Compare jOOQ with Sp
 - [F004 Database connectivity and schema discovery](features/F004-database-connectivity-schema-discovery.md) — Accepted on 2026-12-17 after manual testing and R1–R5 regressions.
 - [F005 Spring AI integration](features/F005-spring-ai-integration.md) — Accepted on 2026-12-17 after automated and live Gemini verification.
 - [F006 Structured query planning](features/F006-structured-query-planning.md) — Accepted on 2026-12-17 after offline checks and live Gemini verification.
+- [F007 Query validation and read-only execution](features/F007-query-validation-and-read-only-execution.md) — Accepted on 2026-12-18. All 60 backend and 8 PostgreSQL integration tests passed.
 
 ## Tracker maintenance
 
