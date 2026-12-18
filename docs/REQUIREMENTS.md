@@ -88,11 +88,11 @@ F006 starts with monthly net revenue trends and top-N category return rates. Ask
 ### F008–F011 · Workspace, retrieval and conversation
 
 - **F008 Analytics workspace.** Stream useful stage updates such as retrieving definitions, validating and executing. Associate events with an analysis and conversation. Display the result, units, filters, chart, SQL and sources where permitted. Keep private model reasoning out of responses. Support cancellation and recovery of saved history after refresh.
-- **F009 Schema retrieval-augmented generation (RAG).** Answer “Where is the data?” Index permitted schema descriptions. Retrieve relevant tables first, then their columns and approved join paths. Filter by source and access scope before supplying context. Refresh stale entries when metadata changes.
+- **F009 Schema-aware query planning.** Supply the entire authorized schema from one current catalog snapshot, including approved descriptions, columns and relationships. Keep Java in charge of validation and execution. Revisit schema retrieval when scale, quality, cost or latency measurements justify it.
 - **F010 Business RAG.** Answer “What does this metric mean here?” Maintain versioned definitions with source references. For example, an active customer might have a completed order in the past 90 days. A revenue definition must specify how refunds are treated. Retrieve relevant entries, identify the definition used and keep the calculation consistent with it. Approve exact formulas with the dataset.
 - **F011 Conversation memory.** Persist user-owned history and use bounded context for follow-ups. Carry forward relevant filters and metrics, respect explicit changes and isolate parallel conversations. Recheck access on every request.
 
-For the first working slice, use a small approved schema and metric catalog. F009 and F010 add retrieval over those sources. This lets us measure the effect of retrieval against a baseline and keeps the first query independent of vector indexing.
+For the first working slice, use a small approved schema and metric catalog. F009 supplies full schema context and F010 introduces pgvector for business knowledge. This lets us measure the effect of retrieval against a baseline and keeps the first query independent of vector indexing.
 
 ### F012–F013 · Evaluation and demo
 
@@ -165,7 +165,7 @@ Use a Java orchestrator with typed steps, explicit state and per-stage timings. 
 | F002 identity | Approved Spring Security BFF with Keycloak, OIDC authorization code flow with PKCE, server-side sessions, CSRF protection, independent roles and service-level ownership checks. |
 | F003–F004 data | Approved one root Compose file with isolated analytics networking and credentials. Use PostgreSQL and Flyway for the [fixed eight-table analytics fixture and metric definitions](features/F003-synthetic-analytics-dataset.md). Add tables through new migrations. F004 uses Spring JdbcClient with a dedicated HikariCP pool, restricted PostgreSQL grants and an application allowlist. Discover PostgreSQL catalog metadata on first use and support admin refresh of an in-memory snapshot. F008 approves Spring Data JPA for application entities and Spring JDBC for analytics execution and result batches. F008 approved two logical databases on one local PostgreSQL server with separate credentials. Application history and result batches remain application-owned after F031. The Analytics Service reads the source database with restricted credentials. |
 | F005–F007 AI and SQL | Use the approved internal `ModelGateway` interface with a `SpringAiModelGateway` adapter around Spring AI `ChatClient` for versioned prompts and typed responses. Approved Google Gemini Developer API with `gemini-3.5-flash-lite` for chat using the existing free plan. Use Spring JDBC with fixed, parameterized queries for the two F006 analysis shapes. |
-| F009–F011 retrieval | Use the approved `gemini-embedding-001` when embeddings are needed. Consider Spring AI embeddings, VectorStore and bounded chat memory. PostgreSQL with pgvector avoids a separate vector service. Keep schema and glossary retrieval independently measurable. |
+| F009–F011 retrieval | Use the approved `gemini-embedding-001` when embeddings are needed. Consider Spring AI embeddings, VectorStore and bounded chat memory. Introduce PostgreSQL with pgvector in F010. F009 uses full-schema prompting without embeddings. Keep schema and glossary retrieval independently measurable. |
 | F014–F022 operations | Spring Cache with Redis, Resilience4j, Spring Kafka, MinIO or S3 and OpenTelemetry with Prometheus and Grafana. Build on SLF4J, Logback, Actuator and Micrometer introduced in Core. |
 | F028–F029 cloud | Consider AWS and Terraform. Choose the simplest deployment that demonstrates the intended operational skills. Kubernetes remains optional. |
 
@@ -193,7 +193,7 @@ Every feature should cover its success path, meaningful failures and permission 
 
 For answerable questions, compare result sets with trusted reference calculations on fixed data. Different SQL strings can produce the same correct answer. For ambiguous or restricted questions, score the expected action and verify that no unauthorized execution occurred. Track execution success separately from result correctness.
 
-Compare full-schema prompting with schema retrieval, then measure the effect of business definitions, hybrid retrieval and prompt revisions. Record dataset, prompt, model and index versions. Measure retrieval recall, correction success, time to first token, total latency, token usage and estimated cost. Report sample sizes and failure cases. Use only measured outcomes in resume claims.
+Compare full-schema prompting with the F006 vocabulary baseline and measure the effect of business definitions, hybrid retrieval and prompt revisions. Record dataset, prompt, model and index versions. Measure retrieval recall, correction success, time to first token, total latency, token usage and estimated cost. Report sample sizes and failure cases. Use only measured outcomes in resume claims.
 
 ## 8. How decisions and progress are maintained
 

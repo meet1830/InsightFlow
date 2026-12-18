@@ -12,10 +12,12 @@ import java.sql.*;
 import java.time.LocalDate;
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(
     properties = {
@@ -35,6 +37,31 @@ class QueryExecutionIT {
             size.isEmpty() ? Action.TREND : Action.RANKING, state, period, size, View.AUTO);
     doReturn(draft).when(gateway).generate(any(), anyString());
     return ((QueryPlanner.Candidate) planner.plan("Fixture question")).plan();
+  }
+
+  @Test
+  void planningIncludesEveryDiscoveredTableColumnAndJoin() {
+    plan(State.MAHARASHTRA, "6M", "");
+    var input = ArgumentCaptor.forClass(String.class);
+    verify(gateway).generate(any(), input.capture());
+    var tables = new JsonMapper().readTree(input.getValue()).get("schema");
+    assertThat(tables.size()).isEqualTo(8);
+    var columns = new HashSet<String>();
+    var joins = new HashSet<String>();
+    for (var table : tables) {
+      for (var column : table.get("columns")) {
+        var key = table.get("name").asString() + "." + column.get("name").asString();
+        columns.add(key);
+        if (column.hasNonNull("references"))
+          joins.add(key + "->" + column.get("references").asString());
+      }
+    }
+    assertThat(columns)
+        .hasSize(29)
+        .contains("returns.refund_amount", "payments.amount", "customers.segment");
+    assertThat(joins)
+        .hasSize(7)
+        .contains("returns.item_id->order_items.id", "orders.shipping_region_id->regions.id");
   }
 
   @Test
