@@ -10,20 +10,23 @@
 | Agreed direction | Backend-focused Java full stack with Spring Boot and Spring AI |
 | Backend baseline | Java 25, Spring Boot 4.2.0, Maven |
 | Approved repository and backend | Monorepo, single V0.1 Maven module, feature packages with explicit Java APIs, ArchUnit checks and selective ports and adapters |
-| Approved frontend | React, TypeScript, Vite, Tailwind CSS and shadcn/ui |
+| Approved frontend | React, TypeScript, Vite, Tailwind CSS and shadcn/ui. F008 adds Apache ECharts, TanStack Query, native EventSource and React local state. |
 | Approved local setup | Native Spring Boot and Vite for development. Docker, Docker Compose and Nginx for demos and smoke tests from F001. |
 | Approved layout | `backend/insightflow-app/` and `frontend/`. Add `backend/analytics-service/` in F031 and `backend/reporting-worker/` in F019. |
 | Approved architecture | V0.1 modular monolith with local analytics. Extract the Analytics Service using gRPC and Protobuf in V0.2 after F013 and before F014. |
 | Approved AI integration | Spring AI 2.1.0 with Gemini 3.5 Flash-Lite behind an internal gateway. Live access is opt-in. |
+| Approved data access | Spring Data JPA for application entities and Spring JDBC for analytics execution and result batches. |
+| Approved streaming | REST + SSE with independent asynchronous execution and explicit cancellation. Disconnecting leaves execution running. |
+| Approved database layout | Two PostgreSQL databases on one local server with separate credentials. Application history and batches stay separate from the read-only analytics source. |
 | Active feature | None |
 | Pending manual verification | None |
-| Blockers and technical debt | R6 — Separate analytics and application database health indicators when application persistence arrives. |
+| Blockers and technical debt | R6 resolved in F008. Single-instance recovery and the lazy chart bundle size are documented in the feature record. |
 
-**Next action.** The developer will push F007 and merge it into `main`. After the merge, update local `main`, create the F008 task branch from it and start discussion of the analytics workspace, streaming and charts.
+**Next action.** The developer will push F008, open the PR and merge into `main`. After merge, update local `main`, branch for F009 and start the schema RAG discussion.
 
 ## Pending decisions
 
-F008 needs a streaming contract for provisional batches, terminal outcomes and cancellation. Defer retrieval design to F009–F010 and RPC contract details and service authentication to F031.
+Defer retrieval design to F009–F010 and RPC contract details and service authentication to F031.
 
 ## Backlog
 
@@ -31,7 +34,6 @@ F008 needs a streaming contract for provisional batches, terminal outcomes and c
 
 [Release goal](REQUIREMENTS.md#3-v01-core) — Demonstrate a secure question-to-chart workflow with verifiable answers.
 
-- F008 Analytics workspace, streaming and charts
 - F009 Schema RAG
 - F010 Business knowledge RAG
 - F011 Conversation memory and follow-ups
@@ -77,6 +79,7 @@ F008 needs a streaming contract for provisional batches, terminal outcomes and c
 - [F005 Spring AI integration](features/F005-spring-ai-integration.md) — Accepted on 2026-12-17 after automated and live Gemini verification.
 - [F006 Structured query planning](features/F006-structured-query-planning.md) — Accepted on 2026-12-17 after offline checks and live Gemini verification.
 - [F007 Query validation and read-only execution](features/F007-query-validation-and-read-only-execution.md) — Accepted on 2026-12-18. All 60 backend and 8 PostgreSQL integration tests passed.
+- [F008 Analytics workspace, streaming and charts](features/F008-analytics-workspace-streaming-and-charts.md) — Accepted on 2026-12-18.
 
 ## Tracker maintenance
 

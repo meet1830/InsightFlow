@@ -50,7 +50,9 @@ function SignedIn({ user }: { user: Profile }) {
 
       {!permitted && <p>Access denied. Contact your administrator.</p>}
       {permitted && administration && <Administration />}
-      {permitted && !administration && <Workspace selected={selected} />}
+      {permitted && !administration && (
+        <Workspace csrf={user.csrf} selected={selected} />
+      )}
     </>
   );
 }
@@ -87,7 +89,7 @@ export function Session() {
     };
   }, []);
   return (
-    <section className="mt-10 rounded-2xl bg-white p-7 shadow-sm border border-slate-200">
+    <section className="mt-6 rounded-2xl bg-white p-4 sm:p-7 shadow-sm border border-slate-200">
       {user === "loading" && "Checking session…"}
       {user === "offline" && (
         <p>

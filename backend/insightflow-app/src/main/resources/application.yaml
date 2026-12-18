@@ -2,10 +2,18 @@ identity:
   issuer: ${ISSUER_BASE:http://127.0.0.1:8180}/realms/insightflow
   app-url: ${APP_URL:http://localhost:5173}
 spring:
+  datasource:
+    url: ${APP_DATABASE_URL:jdbc:postgresql://127.0.0.1:55432/insightflow_app}
+    username: insightflow_writer
+    password: ${APP_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
   application:
     name: InsightFlow
 management:
-  # Analytics loads on demand and must not gate sign-in.
+  # Register only the application writer for readiness. Check the reader on admin demand.
   health:
     db:
       enabled: false

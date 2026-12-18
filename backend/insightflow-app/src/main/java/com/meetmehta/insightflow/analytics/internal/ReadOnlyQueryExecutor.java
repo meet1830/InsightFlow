@@ -6,6 +6,7 @@ import com.meetmehta.insightflow.analytics.api.*;
 import com.zaxxer.hikari.HikariDataSource;
 import java.sql.*;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.*;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -26,7 +27,7 @@ class ReadOnlyQueryExecutor implements QueryExecutor {
   ReadOnlyQueryExecutor(
       SchemaService catalog,
       ExecutionPolicy policy,
-      HikariDataSource pool,
+      @Qualifier("analyticsDataSource") HikariDataSource pool,
       @Value("${ANALYTICS_BATCH_SIZE:500}") int batchSize,
       @Value("${ANALYTICS_STATEMENT_TIMEOUT_MS:3000}") int timeoutMs) {
     if (batchSize < 1 || timeoutMs < 1)

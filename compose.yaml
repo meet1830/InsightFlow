@@ -31,8 +31,12 @@ services:
     env_file:
       - path: ./ops/analytics/.env.reader
         required: false
+      - path: ./ops/analytics/.env.writer
+        required: false
     environment:
+      APP_DATABASE_URL: jdbc:postgresql://analytics-postgres:5432/insightflow_app
       ANALYTICS_URL: jdbc:postgresql://analytics-postgres:5432/analytics
+      ANALYTICS_BATCH_SIZE: ${ANALYTICS_BATCH_SIZE:-500}
       BFF_SECRET: ${BFF_SECRET:-}
       APP_URL: http://127.0.0.1:${WEB_PORT:-8081}
       ISSUER_BASE: http://127.0.0.1:${IDP_PORT:-8180}

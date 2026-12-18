@@ -11,13 +11,18 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
-class ExecutionPolicy {
+class ExecutionPolicy implements AnalysisScope {
   private final Set<ShippingState> grants;
 
   ExecutionPolicy(@Value("${ANALYTICS_STATES:MAHARASHTRA,KARNATAKA}") Set<ShippingState> grants) {
     this.grants = Set.copyOf(grants);
     if (grants.contains(ShippingState.ALL_AUTHORIZED))
       throw new IllegalArgumentException("State grants must be concrete");
+  }
+
+  @Override
+  public boolean covers(Set<ShippingState> states) {
+    return !states.isEmpty() && grants.containsAll(states);
   }
 
   QueryExecutor.Failure reject(QueryPlan p, SchemaCatalog.Snapshot snapshot) {
