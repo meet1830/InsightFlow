@@ -37,7 +37,7 @@ public interface QueryPlanner {
   enum Reason {
     METRIC("Do you mean net revenue after settled refunds?"),
     PERIOD("Which calendar period should I use?"),
-    SIZE("How many categories should I rank (1–10)?"),
+    SIZE("How many categories should I rank (positive whole number)?"),
     QUESTION("Please provide a complete, standalone question.");
     public final String message;
 

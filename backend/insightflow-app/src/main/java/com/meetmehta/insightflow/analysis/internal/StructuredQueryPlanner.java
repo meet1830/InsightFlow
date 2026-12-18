@@ -99,8 +99,8 @@ class StructuredQueryPlanner implements QueryPlanner {
             "Dates (Asia/Kolkata)",
             period.start() + " through " + period.endExclusive().minusDays(1),
             RESOLVED));
-    if (!trend && !draft.size().matches("[1-9]|10")) return new Clarification(Reason.SIZE, applied);
-    int limit = trend ? period.monthCount() : Integer.parseInt(draft.size());
+    int limit = trend ? period.monthCount() : PlanDraft.positiveNumber(draft.size());
+    if (limit == 0) return new Clarification(Reason.SIZE, applied);
     if (!trend) applied.add(new AppliedValue("Top categories", draft.size(), REQUESTED));
     var plan =
         new QueryPlan(

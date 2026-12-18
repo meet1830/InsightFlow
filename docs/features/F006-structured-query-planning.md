@@ -78,3 +78,7 @@ From `backend/insightflow-app` with Java 25, the first three checks need no cred
 4. Optional live check — from the repository root run `./ops/scripts/test-gemini.sh planning` with GEMINI_API_KEY exported or set on one unquoted line in the ignored root `.env`. Direct Maven invocation only sees the exported key. This sends the synthetic Maharashtra question to Gemini using a fixture catalog. Expect the metric, state and both dates above. Up to two provider calls can consume quota.
 
 **Interview question** — Why is a schema-conforming plan insufficient authority to execute a query? Explain the difference between recognizing intent, checking structural validity and enforcing current permissions and cost limits.
+
+## F007 amendment · 2026-12-17
+
+The developer approved removing the top-ten and four-digit relative month restrictions in [F007](F007-query-validation-and-read-only-execution.md). Earlier limits above describe the original acceptance.

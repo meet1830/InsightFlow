@@ -51,6 +51,11 @@ class SchemaService implements SchemaCatalog {
     return current;
   }
 
+  // Execution must never trigger discovery or wait on an in-flight refresh.
+  synchronized Snapshot published() {
+    return current != null && current.state() == Future.State.SUCCESS ? current.resultNow() : null;
+  }
+
   private Snapshot load(boolean refresh) {
     var attempt = selectAttempt(refresh);
     attempt.run();

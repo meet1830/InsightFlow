@@ -35,4 +35,4 @@ export ANALYTICS_URL="jdbc:postgresql://127.0.0.1:$ANALYTICS_PORT/analytics"
 export ANALYTICS_PASSWORD="$(cut -d= -f2 "$work/ops/analytics/.env.reader")"
 export DISCOVERY_TEST_OWNER="$(cat "$work/ops/analytics/.env.dataset")"
 cd "$root/backend/insightflow-app"
-./mvnw -B -ntp -Dtest=PostgresDiscoveryIT test
+./mvnw -B -ntp -Dtest=PostgresDiscoveryIT,QueryExecutionIT test
