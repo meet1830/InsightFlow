@@ -7,6 +7,9 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class InsightFlowApplication {
 
   public static void main(String[] args) {
-    SpringApplication.run(InsightFlowApplication.class, args);
+    var context = SpringApplication.run(InsightFlowApplication.class, args);
+    if (context
+        .getBean(org.springframework.boot.ApplicationArguments.class)
+        .containsOption("index-glossary")) context.close();
   }
 }

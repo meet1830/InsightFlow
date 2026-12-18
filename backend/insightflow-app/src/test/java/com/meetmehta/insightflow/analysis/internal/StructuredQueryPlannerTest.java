@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.meetmehta.insightflow.analysis.api.QueryPlanner;
+import com.meetmehta.insightflow.analytics.api.MetricDefinition;
 import com.meetmehta.insightflow.analytics.api.QueryPlan;
 import com.meetmehta.insightflow.analytics.api.SchemaCatalog;
 import java.time.*;
@@ -32,7 +33,12 @@ import tools.jackson.databind.json.JsonMapper;
 @WithMockUser(roles = "ANALYST")
 class StructuredQueryPlannerTest {
   @EnableMethodSecurity
-  static class Security {}
+  static class Security {
+    @org.springframework.context.annotation.Bean
+    com.meetmehta.insightflow.knowledge.api.Glossary glossary() {
+      return q -> MetricDefinition.CURRENT;
+    }
+  }
 
   @MockitoBean SchemaCatalog catalog;
   @MockitoBean ModelGateway gateway;
@@ -309,5 +315,37 @@ class StructuredQueryPlannerTest {
         .isInstanceOfAny(
             AccessDeniedException.class, AuthenticationCredentialsNotFoundException.class);
     verifyNoInteractions(catalog, gateway);
+  }
+
+  @Test
+  void meaningNeedsNoPeriodAndDoesNotBecomeAQuery() {
+    var draft = new PlanDraft(Action.DEFINE_NET_REVENUE, State.ALL_AUTHORIZED, "", "", View.AUTO);
+    assertThat(ask("How do late refunds affect net revenue?", draft))
+        .isEqualTo(new Definition(MetricDefinition.REVENUE));
+    verify(gateway).generate(any(), contains("original order month"));
+  }
+
+  @Test
+  void refusesToDiscardFiltersForADefinition() {
+    assertThat(
+            ask(
+                "filtered",
+                new PlanDraft(
+                    Action.DEFINE_UNIT_RETURN_RATE, State.ALL_AUTHORIZED, "6M", "", View.AUTO)))
+        .isEqualTo(Stopped.UNSUPPORTED);
+  }
+
+  @Test
+  void modelCannotUseAMetricOutsideRetrievedDefinitions() throws java.io.IOException {
+    var limited =
+        new StructuredQueryPlanner(
+            new FullSchemaContextProvider(StructuredQueryPlannerTest::snapshot),
+            gateway,
+            new JsonMapper(),
+            q -> List.of(MetricDefinition.RETURNS));
+    doReturn(new PlanDraft(Action.TREND, State.ALL_AUTHORIZED, "6M", "", View.AUTO))
+        .when(gateway)
+        .generate(any(), anyString());
+    assertThat(limited.plan("net sales")).isEqualTo(Stopped.DEFINITION_UNAVAILABLE);
   }
 }

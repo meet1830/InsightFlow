@@ -99,6 +99,7 @@ class AnalysisStore implements ApplicationRunner {
   @Override
   @Transactional
   public void run(org.springframework.boot.ApplicationArguments args) {
+    if (args.containsOption("index-glossary")) return;
     // Single application instance in V0.1. Workers cannot survive a restart.
     jdbc.update(
         "update analyses set stage='FAILED', details=?, received=0, revision=revision+1, updated_at=current_timestamp where stage in ('QUEUED','PLANNING','VALIDATING','EXECUTING')",

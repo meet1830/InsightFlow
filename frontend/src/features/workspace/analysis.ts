@@ -17,6 +17,12 @@ export type Answer = {
   sql: string;
   rowCount: number;
 };
+export type Citation = {
+  title: string;
+  text: string;
+  revision: number;
+  source: string;
+};
 export type Snapshot = {
   analysisId: string;
   conversationId: string;
@@ -28,6 +34,7 @@ export type Snapshot = {
     message?: string;
     applied?: { parameter: string; value: string; origin: string }[];
     answer?: Answer;
+    citation?: Citation;
     chart?: string;
     preview?: Row[];
   };

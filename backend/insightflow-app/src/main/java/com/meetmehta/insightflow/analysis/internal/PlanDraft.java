@@ -4,6 +4,8 @@ package com.meetmehta.insightflow.analysis.internal;
 record PlanDraft(Action action, State state, String period, String size, View view)
     implements ModelGateway.Correctable {
   enum Action {
+    DEFINE_NET_REVENUE,
+    DEFINE_UNIT_RETURN_RATE,
     TREND,
     RANKING,
     AMBIGUOUS_REVENUE,

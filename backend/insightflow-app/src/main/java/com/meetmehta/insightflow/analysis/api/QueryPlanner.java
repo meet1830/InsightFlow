@@ -1,12 +1,15 @@
 package com.meetmehta.insightflow.analysis.api;
 
+import com.meetmehta.insightflow.analytics.api.MetricDefinition;
 import com.meetmehta.insightflow.analytics.api.QueryPlan;
 import java.util.List;
 
 public interface QueryPlanner {
   Result plan(String question);
 
-  sealed interface Result permits Candidate, Clarification, Stopped {}
+  sealed interface Result permits Candidate, Clarification, Stopped, Definition {}
+
+  record Definition(MetricDefinition citation) implements Result {}
 
   enum Chart {
     LINE,
@@ -47,6 +50,7 @@ public interface QueryPlanner {
   }
 
   enum Stopped implements Result {
+    DEFINITION_UNAVAILABLE("The approved metric definition is unavailable."),
     UNSUPPORTED("This analysis or filter is unavailable."),
     DENIED("This request is not permitted."),
     SCHEMA_UNAVAILABLE("Analytics metadata is unavailable."),

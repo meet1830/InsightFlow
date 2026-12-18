@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { get } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import type { Row, Answer } from "./analysis";
+import type { Row, Answer, Citation } from "./analysis";
 const Chart = lazy(() => import("./Chart"));
 
 function label(row: Row) {
@@ -38,14 +38,28 @@ export function Rows({ rows }: { rows: Row[] }) {
   );
 }
 
+export function Definition({ citation }: { citation: Citation }) {
+  return (
+    <section className="space-y-2 break-words">
+      <h3 className="font-semibold">{citation.title}</h3>
+      <p>{citation.text}</p>
+      <p className="text-sm text-slate-600">
+        Definition v{citation.revision} · {citation.source}
+      </p>
+    </section>
+  );
+}
+
 export function Result({
   id,
   answer,
   chart,
+  citation,
 }: {
   id: string;
   answer: Answer;
   chart?: string;
+  citation?: Citation;
 }) {
   const { plan, rowCount } = answer;
   const trend = plan.intent === "TREND";
@@ -107,10 +121,16 @@ export function Result({
         </pre>
       ) : view === "Sources" ? (
         <div className="space-y-2 break-words">
-          <h3 className="font-semibold">
-            {trend ? "Net revenue" : "Unit return rate"}
-          </h3>
-          <p>{answer.definition}</p>
+          {citation ? (
+            <Definition citation={citation} />
+          ) : (
+            <>
+              <h3 className="font-semibold">
+                {trend ? "Net revenue" : "Unit return rate"}
+              </h3>
+              <p>{answer.definition}</p>
+            </>
+          )}
           <p className="text-sm text-slate-500">
             Analytics schema · {plan.schemaVersion}
           </p>

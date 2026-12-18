@@ -18,7 +18,7 @@ The script creates a private, Git-ignored `.env` and refuses to overwrite an exi
 
 For a new volume, run `./ops/scripts/analytics.sh setup` once after migration to populate the eight synthetic tables. **Setup replaces the analytics rows.** Use only `migrate` on an existing seeded volume. It preserves analytics data and saved answers. The backend now requires the application database. Flyway migrates it at startup.
 
-Model calls are disabled by default. For live questions, supply `GEMINI_API_KEY` in the ignored root `.env` or shell, then run `docker compose -f compose.yaml -f ops/compose.live.yaml up -d --wait backend`. This sends the question and the full approved schema to Gemini and consumes API quota. The schema context includes reviewed descriptions, types, keys and joins. It excludes database comments and row values. Use `docker compose up -d --wait backend` to disable calls. For a deterministic browser run without a key, see [workspace checks](#workspace-checks).
+Model calls are disabled by default. For live questions, supply `GEMINI_API_KEY` in the ignored root `.env` or shell, then run `docker compose -f compose.yaml -f ops/compose.live.yaml up -d --wait backend`. This sends the question, approved business definitions and the full approved schema to Gemini and consumes API quota. The schema context includes reviewed descriptions, types, keys and joins. It excludes database comments and row values. Use `docker compose up -d --wait backend` to disable calls. For a deterministic browser run without a key, see [workspace checks](#workspace-checks).
 
 Open [InsightFlow](http://127.0.0.1:8081) using that exact hostname. Select **Sign in with Keycloak**. Look up the corresponding password locally in `.env`.
 
@@ -38,6 +38,19 @@ Try an outage in a second terminal.
 2. Run `docker compose start backend`. Select **Retry** after startup. Expect **Available** again.
 3. Run `curl -i http://127.0.0.1:8081/api/missing`. Expect HTTP 404 and a Problem Details body. Match its `requestId` to the `X-Request-Id` header and the JSON entry in `docker compose logs backend`.
 4. Run `docker compose --profile analytics down` to stop the demo and keep the volume.
+
+## Business definitions and pgvector
+
+Run the demo setup above first. On an existing F009 volume use `./ops/scripts/analytics.sh migrate` and rebuild the app. The PostgreSQL 17 image now includes pgvector. The migration script installs the extension in `insightflow_app`. The application writer needs no extension privileges.
+
+Before indexing, live chat uses both reviewed definitions. For semantic ranking, configure the live key above and run these commands from the repository root. Indexing sends the two glossary entries to Gemini. Once indexed, live analysis also sends each question for embedding. Use synthetic questions only.
+
+```sh
+docker compose -f compose.yaml -f ops/compose.live.yaml run --rm --no-deps backend --index-glossary
+docker compose -f compose.yaml -f ops/compose.live.yaml up -d --wait backend
+```
+
+Expect `Indexed 2 glossary definitions` and a successful exit from the first command. Repeat after a definition or model revision. Sign in as Alice and ask “How do late refunds affect net revenue?” Check the F003 citation, then compare **Sources** on the monthly trend. The [F010 checklist](docs/features/F010-business-knowledge-rag.md#manual-acceptance) includes failure and offline checks.
 
 ## Develop locally
 

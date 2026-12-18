@@ -90,7 +90,11 @@ class SpringAiModelGatewayTest {
         i -> response(i == 1 ? first : second, "STOP", false),
         5000,
         gateway ->
-            new StructuredQueryPlanner(schemas, gateway, new JsonMapper())
+            new StructuredQueryPlanner(
+                    schemas,
+                    gateway,
+                    new JsonMapper(),
+                    q -> com.meetmehta.insightflow.analytics.api.MetricDefinition.CURRENT)
                 .plan("private-question"));
   }
 
@@ -103,6 +107,9 @@ class SpringAiModelGatewayTest {
     assertThat(request.get())
         .contains(
             "JSON_ONLY",
+            "TREND means monthly NET_REVENUE",
+            "use DEFINE_NET_REVENUE or DEFINE_UNIT_RETURN_RATE",
+            "original order month",
             "shipping_region_id",
             "regions.id",
             "private-question",
@@ -110,7 +117,7 @@ class SpringAiModelGatewayTest {
             "2026-12-01")
         .doesNotContain("```json", "private metadata");
     assertThat(logs.getAll())
-        .contains("JSON_FENCE", "plan-v2")
+        .contains("JSON_FENCE", "plan-v3")
         .doesNotContain("private-question", "MAHARASHTRA");
   }
 

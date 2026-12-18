@@ -1,12 +1,13 @@
 package com.meetmehta.insightflow.analytics.internal;
 
+import com.meetmehta.insightflow.analytics.api.MetricDefinition;
 import com.meetmehta.insightflow.analytics.api.QueryExecutor.*;
 import java.sql.*;
 import java.time.LocalDate;
 
 enum AnalysisSql {
   TREND(
-      "Captured payments less settled refunds by completed order month",
+      MetricDefinition.REVENUE.text(),
       "INR",
       """
  , captures AS (
@@ -24,7 +25,7 @@ enum AnalysisSql {
  GROUP BY month_start ORDER BY month_start LIMIT ?
  """),
   RANKING(
-      "Settled returned units divided by units purchased on completed orders",
+      MetricDefinition.RETURNS.text(),
       "%",
       """
  , returned AS (

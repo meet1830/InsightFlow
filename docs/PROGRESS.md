@@ -22,11 +22,11 @@
 | Pending manual verification | None |
 | Blockers and technical debt | R6 resolved in F008. Single-instance recovery and the lazy chart bundle size are documented in the feature record. |
 
-**Next action.** The developer will push F009, open the PR and merge into `main`. After merge, update local `main`, branch for F010 and discuss business knowledge RAG with pgvector.
+**Next action.** The developer will push F010, open a PR and merge into `main`. After merge, update local `main`, branch for F011 and discuss conversation memory and follow-ups.
 
 ## Pending decisions
 
-Discuss glossary versioning and pgvector indexing in F010. Defer RPC contracts and service authentication to F031.
+Discuss context limits and follow-up resolution in F011. Defer RPC contracts and service authentication to F031.
 
 ## Backlog
 
@@ -34,7 +34,6 @@ Discuss glossary versioning and pgvector indexing in F010. Defer RPC contracts a
 
 [Release goal](REQUIREMENTS.md#3-v01-core) — Demonstrate a secure question-to-chart workflow with verifiable answers.
 
-- F010 Business knowledge RAG
 - F011 Conversation memory and follow-ups
 - F012 Answer feedback and baseline AI evaluation
 - F013 MVP integration, setup guide and demo
@@ -80,6 +79,7 @@ Discuss glossary versioning and pgvector indexing in F010. Defer RPC contracts a
 - [F007 Query validation and read-only execution](features/F007-query-validation-and-read-only-execution.md) — Accepted on 2026-12-18. All 60 backend and 8 PostgreSQL integration tests passed.
 - [F008 Analytics workspace, streaming and charts](features/F008-analytics-workspace-streaming-and-charts.md) — Accepted on 2026-12-18.
 - [F009 Schema-aware query planning](features/F009-schema-rag.md) — Accepted on 2026-12-18.
+- [F010 Business knowledge RAG with pgvector](features/F010-business-knowledge-rag.md) — Accepted on 2026-12-18.
 
 ## Tracker maintenance
 

@@ -105,8 +105,11 @@ class AnalysisWorker {
     }
 
     void run(String question) {
-      if (!change(id, PLANNING, Details.message("Planning analysis")).active()) return;
+      if (!change(id, PLANNING, Details.message("Retrieving definitions and planning analysis"))
+          .active()) return;
       switch (planner.plan(question)) {
+        case QueryPlanner.Definition d ->
+            change(id, DEFINITION, new Details(null, List.of(), null, null, null, d.citation()));
         case QueryPlanner.Clarification c ->
             change(
                 id, CLARIFICATION, new Details(c.reason().message, c.applied(), null, null, null));

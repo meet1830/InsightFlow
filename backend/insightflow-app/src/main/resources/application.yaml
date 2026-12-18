@@ -2,6 +2,8 @@ identity:
   issuer: ${ISSUER_BASE:http://127.0.0.1:8180}/realms/insightflow
   app-url: ${APP_URL:http://localhost:5173}
 spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/{vendor}
   datasource:
     url: ${APP_DATABASE_URL:jdbc:postgresql://127.0.0.1:55432/insightflow_app}
     username: insightflow_writer

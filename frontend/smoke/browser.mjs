@@ -41,6 +41,8 @@ try {
   await page.getByRole("button", { name: "Table" }).click();
   await expect(page.locator("tbody tr")).toHaveCount(6);
   await expect(page.getByText("₹240.50", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Sources" }).click();
+  await expect(page.getByText(/Definition v1 · F003/)).toBeVisible();
   await page.getByRole("button", { name: "SQL" }).click();
   await expect(page.locator("pre")).toContainText("LIMIT ?");
   await page.reload();
@@ -64,6 +66,15 @@ try {
   await expect(page.getByText("CANCELLED", { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByText("CANCELLED", { exact: true })).toBeVisible();
+  await page
+    .getByRole("textbox", { name: "Question" })
+    .fill("How do late refunds affect net revenue?");
+  await analyze.click();
+  await expect(page.getByText("DEFINITION", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/original order month/)).toBeVisible();
+  await expect(page.getByText(/Definition v1 · F003/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "SQL" })).toHaveCount(0);
   console.log("Browser workspace checks passed");
 } finally {
   await browser.close();

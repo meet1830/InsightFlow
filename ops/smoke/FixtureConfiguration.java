@@ -26,6 +26,8 @@ class FixtureConfiguration {
               new PlanDraft(Action.TREND, State.MAHARASHTRA, "6M", "", View.AUTO);
           case "Which five categories had the highest return rate in Maharashtra for the last six completed months?" ->
               new PlanDraft(Action.RANKING, State.MAHARASHTRA, "6M", "5", View.AUTO);
+          case "How do late refunds affect net revenue?" ->
+              new PlanDraft(Action.DEFINE_NET_REVENUE, State.ALL_AUTHORIZED, "", "", View.AUTO);
           default -> new PlanDraft(Action.UNSUPPORTED, State.ALL_AUTHORIZED, "", "", View.AUTO);
         };
         return prompt.responseType().cast(draft);
