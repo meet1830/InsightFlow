@@ -2,7 +2,6 @@ package com.meetmehta.insightflow.conversation.internal;
 
 import com.meetmehta.insightflow.identity.api.*;
 import java.util.*;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -12,28 +11,35 @@ import org.springframework.web.server.ResponseStatusException;
 @PreAuthorize("hasRole('ANALYST')")
 class ConversationService {
   private final CurrentUser user;
-  private final Map<UserKey, ConversationSummary> samples;
+  private final Conversations conversations;
 
-  ConversationService(CurrentUser user, @Value("${identity.issuer}") String issuer) {
+  ConversationService(CurrentUser user, Conversations conversations) {
     this.user = user;
-    samples =
-        Map.of(
-            new UserKey(issuer, "a7335249-6be5-4081-bcee-98ce30f2d200"),
-            new ConversationSummary("101", "Monthly revenue in Maharashtra"),
-            new UserKey(issuer, "a7335249-6be5-4081-bcee-98ce30f2d201"),
-            new ConversationSummary("102", "Returns by category"));
+    this.conversations = conversations;
   }
 
   public List<ConversationSummary> list() {
-    var conversation = samples.get(user.key());
-    return conversation == null ? List.of() : List.of(conversation);
+    var owner = user.key();
+    return conversations
+        .findByIssuerAndSubjectOrderByIdDesc(owner.issuer(), owner.subject())
+        .stream()
+        .map(Conversation::summary)
+        .toList();
   }
 
   public ConversationSummary read(String id) {
-    var conversation = samples.get(user.key());
-    if (conversation == null || !conversation.id().equals(id)) {
-      throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    var owner = user.key();
+    try {
+      return conversations
+          .findByIdAndIssuerAndSubject(Long.parseLong(id), owner.issuer(), owner.subject())
+          .orElseThrow(ConversationService::missing)
+          .summary();
+    } catch (NumberFormatException e) {
+      throw missing();
     }
-    return conversation;
+  }
+
+  static ResponseStatusException missing() {
+    return new ResponseStatusException(HttpStatus.NOT_FOUND);
   }
 }

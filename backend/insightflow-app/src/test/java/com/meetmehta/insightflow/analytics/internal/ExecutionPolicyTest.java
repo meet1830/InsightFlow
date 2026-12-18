@@ -32,7 +32,10 @@ class ExecutionPolicyTest {
   static class Security {}
 
   @MockitoBean SchemaService catalog;
-  @MockitoBean HikariDataSource pool;
+
+  @MockitoBean(name = "analyticsDataSource")
+  HikariDataSource pool;
+
   @Autowired QueryExecutor executor;
   @Autowired ExecutionPolicy policy;
 

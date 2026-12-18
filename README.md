@@ -1,6 +1,6 @@
 # InsightFlow
 
-InsightFlow is a conversational analytics project for Indian e-commerce. The current demo supports Keycloak sign-in, role checks and private sample conversations. See [the roadmap](docs/PROGRESS.md) for upcoming analytics features.
+InsightFlow is a conversational analytics project for Indian e-commerce. Analysts can submit standalone questions, watch progress, cancel queries and inspect saved charts, tables, SQL and metric sources. See [the roadmap](docs/PROGRESS.md) for upcoming analytics features.
 
 Shared setup lives in `ops/`. Compose mounts the realm from `ops/keycloak/`. The scripts under `ops/scripts/` configure and verify the whole application.
 
@@ -9,21 +9,26 @@ Shared setup lives in `ops/`. Compose mounts the realm from `ops/keycloak/`. The
 Use Docker Compose, Bash and OpenSSL. From the repository root generate credentials once per checkout, then start the stack.
 
 ```sh
-./ops/scripts/demo-env.sh
+./ops/scripts/demo-env.sh  # once, skip if .env already exists
+./ops/scripts/analytics.sh migrate
 docker compose up --build --wait
 ```
 
 The script creates a private, Git-ignored `.env` and refuses to overwrite an existing file. If you already have one, add missing values using [the template](.env.example) and independent outputs of `openssl rand -hex 18`. Keep the client secret private. Use only generated demo passwords.
 
+For a new volume, run `./ops/scripts/analytics.sh setup` once after migration to populate the eight synthetic tables. **Setup replaces the analytics rows.** Use only `migrate` on an existing seeded volume. It preserves analytics data and saved answers. The backend now requires the application database. Flyway migrates it at startup.
+
+Model calls are disabled by default. For live questions, supply `GEMINI_API_KEY` in the ignored root `.env` or shell, then run `docker compose -f compose.yaml -f ops/compose.live.yaml up -d --wait backend`. This sends questions to Gemini and consumes API quota. Use `docker compose up -d --wait backend` to disable calls. For a deterministic browser run without a key, see [workspace checks](#workspace-checks).
+
 Open [InsightFlow](http://127.0.0.1:8081) using that exact hostname. Select **Sign in with Keycloak**. Look up the corresponding password locally in `.env`.
 
 | Username | Password variable | Expected access |
 | --- | --- | --- |
-| alice | ALICE_PASSWORD | Monthly revenue, conversation 101 |
-| bob | BOB_PASSWORD | Returns, conversation 102 |
+| alice | ALICE_PASSWORD | Analyst workspace and Alice’s own history |
+| bob | BOB_PASSWORD | Analyst workspace and Bob’s own history |
 | admin | ADMIN_PASSWORD | Administration summary and schema management |
 
-Select **Sign out**, then confirm logout in Keycloak to end single sign-on before switching accounts. Closing the confirmation screen leaves Keycloak signed in even though the app session is invalid. The [manual checklist](docs/features/F002-authentication-authorization.md#manual-acceptance) includes access-denial experiments.
+Select **Sign out**, then confirm logout in Keycloak to end single sign-on before switching accounts. Closing the confirmation screen leaves Keycloak signed in even though the app session is invalid. The [workspace checklist](docs/features/F008-analytics-workspace-streaming-and-charts.md#manual-acceptance) includes access-denial experiments.
 
 Nginx serves React and proxies `/api`. Keycloak runs in development mode on loopback port 8180. This HTTP configuration is for local testing only. Use HTTPS and secure cookies for deployment. You can set `WEB_PORT` before starting Compose. After changing credentials or registered URLs, run `docker compose down` and recreate the containers to reimport the demo realm. Container removal discards local Keycloak state.
 
@@ -32,7 +37,7 @@ Try an outage in a second terminal.
 1. Run `docker compose stop backend`. Select **Check now** or wait for the next 15-second poll. The page stays open and shows **Unavailable**.
 2. Run `docker compose start backend`. Select **Retry** after startup. Expect **Available** again.
 3. Run `curl -i http://127.0.0.1:8081/api/missing`. Expect HTTP 404 and a Problem Details body. Match its `requestId` to the `X-Request-Id` header and the JSON entry in `docker compose logs backend`.
-4. Run `docker compose down` to stop the demo.
+4. Run `docker compose --profile analytics down` to stop the demo and keep the volume.
 
 ## Develop locally
 
@@ -40,6 +45,9 @@ Generate the root `.env` as above. Use JDK 25 and Node.js 22.24.0 with npm. The 
 
 ```sh
 docker compose up -d --wait keycloak
+NATIVE_ANALYTICS=1 ./ops/scripts/analytics.sh migrate
+export APP_PASSWORD="$(cut -d= -f2 ops/analytics/.env.writer)"
+export ANALYTICS_PASSWORD="$(cut -d= -f2 ops/analytics/.env.reader)"
 export BFF_SECRET="$(grep '^BFF_SECRET=' .env | cut -d= -f2)"
 cd backend/insightflow-app
 ./mvnw spring-boot:run
@@ -51,7 +59,7 @@ npm ci
 npm run dev
 ```
 
-Open [Vite](http://localhost:5173). Use localhost for Vite and the default Keycloak port 8180. For IntelliJ set BFF_SECRET in the local run configuration. Vite forwards the same health URL to [Actuator](http://127.0.0.1:8080/actuator/health). A healthy response contains only `{"status":"UP"}`. Stop each process with Ctrl+C.
+Open [Vite](http://localhost:5173). Use localhost for Vite and the default Keycloak port 8180. For IntelliJ set the three exported variables in the local run configuration. Vite forwards the same health URL to [Actuator](http://127.0.0.1:8080/actuator/health). A healthy response contains only `{"status":"UP"}`. Stop each process with Ctrl+C.
 
 ## Verify changes
 
@@ -69,7 +77,7 @@ The [CI workflow](.github/workflows/ci.yml) runs both builds in parallel before 
 
 ## Synthetic analytics database
 
-The root [compose.yaml](compose.yaml) starts the frontend, backend and Keycloak by default. The `analytics` profile adds PostgreSQL. The `setup` profile includes PostgreSQL and the one-off Flyway job. By default both database services use an internal network with no published ports. The backend joins that network for read-only discovery.
+The root [compose.yaml](compose.yaml) starts the frontend, backend and Keycloak by default. The `analytics` profile adds PostgreSQL. The `setup` profile includes PostgreSQL and the one-off Flyway job. By default both database services use an internal network with no published ports. The backend uses separate pools for the read-only `analytics` source and the `insightflow_app` history database. The writer cannot connect to the source and the reader cannot connect to application history.
 
 Use the helper from the repository root to supply the database password and target only the analytics services. It works without the application’s `.env`. Keep the generated, ignored `ops/analytics/.env.dataset` with the database volume. If that file goes missing, restore the original password file before migration. Generating a new password cannot change credentials on an initialized volume.
 
@@ -86,7 +94,7 @@ See [F003](docs/features/F003-synthetic-analytics-dataset.md) for expected resul
 
 ## Schema discovery
 
-With the demo credentials configured, run these commands from the root. Migration preserves existing rows and creates a private, ignored `ops/analytics/.env.reader`. Only the reader password goes to the backend. Recreate the backend after changing it.
+With the demo credentials configured, run these commands from the root. Migration preserves existing rows and creates a private, ignored `ops/analytics/.env.reader`. Application credentials live in `ops/analytics/.env.writer`. Both files go to the backend. The PostgreSQL owner password stays outside the backend. Recreate the backend after changing it.
 
 ```sh
 ./ops/scripts/analytics.sh migrate
@@ -99,14 +107,26 @@ For native Spring Boot, run the following in the same shell before the normal ba
 
 ```sh
 NATIVE_ANALYTICS=1 ./ops/scripts/analytics.sh migrate
+export APP_PASSWORD="$(cut -d= -f2 ops/analytics/.env.writer)"
 export ANALYTICS_PASSWORD="$(cut -d= -f2 ops/analytics/.env.reader)"
 ```
 
 Run `./ops/scripts/test-discovery.sh` with Docker and Java 25 for the isolated PostgreSQL integration suite. It creates a disposable Compose project using loopback port 55439 (override with `TEST_ANALYTICS_PORT`) and removes its volume on exit.
 
+## Workspace checks
+
+From the repository root with Docker, Node.js and Chrome installed, run the following.
+
+```sh
+(cd frontend && npm ci)
+BROWSER_TEST=1 ./ops/scripts/smoke.sh
+```
+
+The disposable Compose project uses ports 18081 and 18180, generated credentials, its own PostgreSQL volume and a delayed test-only model fixture. Playwright signs in through Keycloak and exercises the workspace through Nginx. The script removes the isolated project and volume when finished. Normal application builds exclude the fixture.
+
 ## Query validation and execution
 
-The [F007 Java API](docs/features/F007-query-validation-and-read-only-execution.md) accepts a structured plan from F006 under an analyst identity. Run `./ops/scripts/test-discovery.sh` to test both queries against the isolated PostgreSQL fixture without a model key. The workspace arrives in F008.
+The [F007 Java API](docs/features/F007-query-validation-and-read-only-execution.md) accepts a structured plan from F006 under an analyst identity. Run `./ops/scripts/test-discovery.sh` to test both queries against the isolated PostgreSQL fixture without a model key.
 
 | Backend setting | Default | Purpose |
 | --- | --- | --- |
@@ -119,7 +139,7 @@ Set these in the backend process environment. Pool wait and socket timeouts rema
 
 ## Gemini chat integration
 
-Normal verification and the Compose demo run with AI disabled. F005 has no chat endpoint. To check the real adapter, set `GEMINI_API_KEY` in your shell or add one unquoted `GEMINI_API_KEY=...` line to the ignored root `.env`. Keep `.env.example` blank. Run from the root with Java 25.
+Normal verification uses deterministic fixtures. Live access is opt-in. To check the real adapter, set `GEMINI_API_KEY` in your shell or add one unquoted `GEMINI_API_KEY=...` line to the ignored root `.env`. Keep `.env.example` blank. Run from the root with Java 25.
 
 ```sh
 ./ops/scripts/test-gemini.sh

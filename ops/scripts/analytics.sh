@@ -65,9 +65,28 @@ migrate_dataset() {
     echo 'Invalid ops/analytics/.env.reader. Expected one ANALYTICS_PASSWORD entry with 48 lowercase hex digits.' >&2
     exit 1
   fi
+  local writer
+  if [[ ! -f .env.writer ]]; then
+    (set -C; printf 'APP_PASSWORD=%s\n' "$(openssl rand -hex 24)" > .env.writer)
+  fi
+  writer=$(awk 'NR==1 && /^APP_PASSWORD=[0-9a-f]+$/ { sub(/^APP_PASSWORD=/,""); v=$0 }
+      END { if (NR!=1 || length(v)!=48) exit 1; print v }' .env.writer) || {
+    echo 'Invalid application credentials' >&2; exit 1;
+  }
   load_dataset_password
   start_postgres
   dataset_compose run --rm --no-deps analytics-flyway
+  dataset_sql <<'SQL'
+SELECT 'CREATE ROLE insightflow_writer LOGIN' WHERE NOT EXISTS
+  (SELECT 1 FROM pg_roles WHERE rolname='insightflow_writer') \gexec
+SELECT 'CREATE DATABASE insightflow_app OWNER insightflow_writer' WHERE NOT EXISTS
+  (SELECT 1 FROM pg_database WHERE datname='insightflow_app') \gexec
+REVOKE CONNECT ON DATABASE insightflow_app FROM PUBLIC;
+GRANT CONNECT ON DATABASE insightflow_app TO insightflow_writer;
+REVOKE CONNECT ON DATABASE analytics FROM PUBLIC;
+GRANT CONNECT ON DATABASE analytics TO analytics_reader;
+SQL
+  printf '\\password insightflow_writer\n%s\n%s\n' "$writer" "$writer" | dataset_sql
   # psql hashes the password before sending it to PostgreSQL.
   printf '\\password analytics_reader\n%s\n%s\n' "$password" "$password" | dataset_sql
 }

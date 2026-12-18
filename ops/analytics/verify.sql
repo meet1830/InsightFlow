@@ -86,3 +86,11 @@ BEGIN
     ASSERT EXISTS (SELECT FROM invalid_items WHERE id = 1), 'Missed excess returns';
 END $$;
 ROLLBACK;
+
+DO $$
+BEGIN
+    ASSERT NOT has_database_privilege('analytics_reader', 'insightflow_app', 'CONNECT'),
+        'Analytics reader can connect to application history';
+    ASSERT NOT has_database_privilege('insightflow_writer', 'analytics', 'CONNECT'),
+        'Application writer can connect to the analytics source';
+END $$;
