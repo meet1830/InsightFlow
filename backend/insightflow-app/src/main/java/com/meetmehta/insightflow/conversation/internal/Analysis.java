@@ -1,6 +1,7 @@
 package com.meetmehta.insightflow.conversation.internal;
 
 import com.meetmehta.insightflow.analysis.api.QueryPlanner.*;
+import com.meetmehta.insightflow.analytics.api.MetricDefinition;
 import com.meetmehta.insightflow.analytics.api.QueryExecutor.Answer;
 import jakarta.persistence.*;
 import java.time.Instant;
@@ -16,6 +17,7 @@ class Analysis {
     PLANNING,
     VALIDATING,
     EXECUTING,
+    DEFINITION,
     COMPLETED,
     EMPTY,
     CLARIFICATION,
@@ -34,7 +36,23 @@ class Analysis {
   }
 
   record Details(
-      String message, List<AppliedValue> applied, Chart chart, Answer answer, JsonNode preview) {
+      String message,
+      List<AppliedValue> applied,
+      Chart chart,
+      Answer answer,
+      JsonNode preview,
+      MetricDefinition citation) {
+    Details(
+        String message, List<AppliedValue> applied, Chart chart, Answer answer, JsonNode preview) {
+      this(
+          message,
+          applied,
+          chart,
+          answer,
+          preview,
+          answer == null ? null : MetricDefinition.forMetric(answer.plan().metric()));
+    }
+
     static Details message(String text) {
       return new Details(text, List.of(), null, null, null);
     }

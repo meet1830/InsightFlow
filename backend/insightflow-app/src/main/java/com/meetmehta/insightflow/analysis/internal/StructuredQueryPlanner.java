@@ -4,9 +4,11 @@ import static com.meetmehta.insightflow.analysis.api.QueryPlanner.Origin.*;
 import static com.meetmehta.insightflow.analysis.internal.PlanningPeriod.DEMO_DATE;
 
 import com.meetmehta.insightflow.analysis.api.QueryPlanner;
+import com.meetmehta.insightflow.analytics.api.MetricDefinition;
 import com.meetmehta.insightflow.analytics.api.QueryPlan;
 import com.meetmehta.insightflow.analytics.api.QueryPlan.*;
 import com.meetmehta.insightflow.analytics.api.SchemaCatalog;
+import com.meetmehta.insightflow.knowledge.api.Glossary;
 import java.util.*;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -15,12 +17,15 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 class StructuredQueryPlanner implements QueryPlanner {
   private static final ModelGateway.Prompt<PlanDraft> PROMPT =
-      new ModelGateway.Prompt<>("plan-v2", PlanDraft.class);
+      new ModelGateway.Prompt<>("plan-v3", PlanDraft.class);
   private final SchemaContextProvider schemas;
   private final ModelGateway gateway;
+  private final Glossary glossary;
   private final JsonMapper json;
 
-  StructuredQueryPlanner(SchemaContextProvider schemas, ModelGateway gateway, JsonMapper json) {
+  StructuredQueryPlanner(
+      SchemaContextProvider schemas, ModelGateway gateway, JsonMapper json, Glossary glossary) {
+    this.glossary = glossary;
     this.schemas = schemas;
     this.gateway = gateway;
     this.json = json;
@@ -37,7 +42,9 @@ class StructuredQueryPlanner implements QueryPlanner {
       input.put("question", question);
       input.put("referenceDate", DEMO_DATE.toString());
       input.put("schema", snapshot.tables());
-      input.put("metrics", Metric.values());
+      var definitions = glossary.retrieve(question);
+      if (definitions.isEmpty()) return Stopped.DEFINITION_UNAVAILABLE;
+      input.put("definitions", definitions);
       input.put("shippingScope", ShippingState.values());
       PlanDraft draft;
       try {
@@ -46,6 +53,22 @@ class StructuredQueryPlanner implements QueryPlanner {
         if (ex.failure() != ModelGateway.Failure.JSON_FENCE) throw ex;
         input.put("correction", "JSON_ONLY");
         draft = gateway.generate(PROMPT, json.writeValueAsString(input));
+      }
+      var metric =
+          switch (draft.action()) {
+            case TREND, DEFINE_NET_REVENUE -> Metric.NET_REVENUE;
+            case RANKING, DEFINE_UNIT_RETURN_RATE -> Metric.UNIT_RETURN_RATE;
+            default -> null;
+          };
+      if (metric != null && !definitions.contains(MetricDefinition.forMetric(metric)))
+        return Stopped.DEFINITION_UNAVAILABLE;
+      if (draft.action() == PlanDraft.Action.DEFINE_NET_REVENUE
+          || draft.action() == PlanDraft.Action.DEFINE_UNIT_RETURN_RATE) {
+        if (draft.state() != PlanDraft.State.ALL_AUTHORIZED
+            || !draft.period().isEmpty()
+            || !draft.size().isEmpty()
+            || draft.view() != PlanDraft.View.AUTO) return Stopped.UNSUPPORTED;
+        return new Definition(MetricDefinition.forMetric(metric));
       }
       return normalize(draft, snapshot.version());
     } catch (SchemaCatalog.Unavailable ex) {

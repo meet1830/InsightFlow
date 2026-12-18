@@ -10,7 +10,7 @@ import { ArrowUpRight, History, Square } from "lucide-react";
 import { get, isRecord, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { post, useAnalysis } from "./analysis";
-import { Result, Rows } from "./Result";
+import { Definition, Result, Rows } from "./Result";
 
 type Conversation = { id: string; title: string };
 function conversation(value: unknown): Conversation {
@@ -214,8 +214,16 @@ function Progress({ id, csrf }: { id: string; csrf: string }) {
           </div>
         ))}
       </dl>
+      {stage === "DEFINITION" && details.citation && (
+        <Definition citation={details.citation} />
+      )}
       {!active && details.answer && (
-        <Result id={id} answer={details.answer} chart={details.chart} />
+        <Result
+          id={id}
+          answer={details.answer}
+          citation={details.citation}
+          chart={details.chart}
+        />
       )}
     </>
   );

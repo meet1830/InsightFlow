@@ -65,7 +65,7 @@ services:
       timeout: 3s
       retries: 12
   analytics-postgres:
-    image: postgres:17-alpine
+    image: pgvector/pgvector:pg17
     profiles: [analytics, setup]
     networks: [analytics]
     environment:

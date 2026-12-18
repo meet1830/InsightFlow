@@ -186,7 +186,10 @@ class WorkspaceTest {
         Long.parseLong(store.create(new UserKey("issuer", "subject"), "Interrupted").analysisId());
     store.advance(id, Analysis.Stage.EXECUTING, null, BATCH);
     assertThat(store.rows(id, 0)).hasSize(1);
-    store.run(null);
+    store.run(new org.springframework.boot.DefaultApplicationArguments("--index-glossary"));
+    assertThat(store.read(id).active()).isTrue();
+    assertThat(store.rows(id, 0)).hasSize(1);
+    store.run(new org.springframework.boot.DefaultApplicationArguments());
     assertThat(store.rows(id, 0)).isEmpty();
     assertThat(
             store
@@ -229,5 +232,18 @@ class WorkspaceTest {
     var path = submit();
     assertThat(events(path)).contains("FAILED", "Incomplete result");
     mvc.perform(get(path + "/rows").with(analyst("a"))).andExpect(status().isNotFound());
+  }
+
+  @Test
+  void definitionSurvivesSseAndReloadWithoutAnalyticsExecution() throws Exception {
+    when(planner.plan("revenue")).thenReturn(new QueryPlanner.Definition(MetricDefinition.REVENUE));
+    String path = submit();
+    assertThat(events(path)).contains("DEFINITION", "original order month", "F003");
+    mvc.perform(get(path).with(analyst("a")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.details.citation.revision").value(1));
+    mvc.perform(get(path).with(analyst("b"))).andExpect(status().isNotFound());
+    mvc.perform(get(path + "/rows").with(analyst("a"))).andExpect(status().isNotFound());
+    verifyNoInteractions(executor);
   }
 }

@@ -85,6 +85,8 @@ REVOKE CONNECT ON DATABASE insightflow_app FROM PUBLIC;
 GRANT CONNECT ON DATABASE insightflow_app TO insightflow_writer;
 REVOKE CONNECT ON DATABASE analytics FROM PUBLIC;
 GRANT CONNECT ON DATABASE analytics TO analytics_reader;
+\connect insightflow_app
+CREATE EXTENSION IF NOT EXISTS vector;
 SQL
   printf '\\password insightflow_writer\n%s\n%s\n' "$writer" "$writer" | dataset_sql
   # psql hashes the password before sending it to PostgreSQL.

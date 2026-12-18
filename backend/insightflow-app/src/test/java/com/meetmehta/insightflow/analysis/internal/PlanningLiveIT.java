@@ -20,7 +20,8 @@ class PlanningLiveIT {
                   new StructuredQueryPlanner(
                       new FullSchemaContextProvider(StructuredQueryPlannerTest::snapshot),
                       context.getBean(ModelGateway.class),
-                      new JsonMapper());
+                      new JsonMapper(),
+                      q -> com.meetmehta.insightflow.analytics.api.MetricDefinition.CURRENT);
               var result =
                   planner.plan(
                       "What was monthly net revenue in Maharashtra for the last six completed months?");

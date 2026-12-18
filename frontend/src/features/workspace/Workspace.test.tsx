@@ -121,3 +121,39 @@ it("posts with CSRF and displays applied defaults on clarification", async () =>
   await screen.findByText("Which period?");
   expect(screen.getByText("All regions")).toBeTruthy();
 });
+
+it("restores the cited definition without requesting rows or offering SQL", async () => {
+  const item = { id: "63", title: "How are refunds counted?" };
+  const status = {
+    analysisId: "63",
+    conversationId: "63",
+    sequence: 3,
+    active: false,
+    stage: "DEFINITION",
+    details: {
+      citation: {
+        title: "Net revenue",
+        text: "By original order month.",
+        revision: 1,
+        source: "F003",
+      },
+    },
+  };
+  const fetcher = vi.fn(async (path: string) =>
+    Response.json(
+      path.endsWith("conversations")
+        ? [item]
+        : path.includes("analyses")
+          ? status
+          : item,
+    ),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  render(<Workspace selected="63" csrf="token" />);
+  await screen.findByText("Definition v1 · F003");
+  expect(screen.getByText("By original order month.")).toBeTruthy();
+  expect(screen.queryByText("SQL")).toBeNull();
+  expect(fetcher.mock.calls.some(([path]) => path.includes("/rows"))).toBe(
+    false,
+  );
+});
