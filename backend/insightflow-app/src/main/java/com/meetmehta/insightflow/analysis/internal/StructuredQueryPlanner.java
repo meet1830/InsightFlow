@@ -15,15 +15,13 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 class StructuredQueryPlanner implements QueryPlanner {
   private static final ModelGateway.Prompt<PlanDraft> PROMPT =
-      new ModelGateway.Prompt<>("plan-v1", PlanDraft.class);
-  private static final Set<String> REQUIRED =
-      Set.of("orders", "order_items", "regions", "returns", "payments", "products", "categories");
-  private final SchemaCatalog catalog;
+      new ModelGateway.Prompt<>("plan-v2", PlanDraft.class);
+  private final SchemaContextProvider schemas;
   private final ModelGateway gateway;
   private final JsonMapper json;
 
-  StructuredQueryPlanner(SchemaCatalog catalog, ModelGateway gateway, JsonMapper json) {
-    this.catalog = catalog;
+  StructuredQueryPlanner(SchemaContextProvider schemas, ModelGateway gateway, JsonMapper json) {
+    this.schemas = schemas;
     this.gateway = gateway;
     this.json = json;
   }
@@ -34,13 +32,11 @@ class StructuredQueryPlanner implements QueryPlanner {
     if (question == null || question.isBlank())
       return new Clarification(Reason.QUESTION, List.of());
     try {
-      // F004 verifies required columns and relationships before publishing a snapshot.
-      var snapshot = catalog.forPlanning();
-      if (!snapshot.tables().stream().map(SchemaCatalog.Table::name).toList().containsAll(REQUIRED))
-        return Stopped.SCHEMA_UNAVAILABLE;
+      var snapshot = schemas.getContext(question);
       var input = new LinkedHashMap<String, Object>();
       input.put("question", question);
       input.put("referenceDate", DEMO_DATE.toString());
+      input.put("schema", snapshot.tables());
       input.put("metrics", Metric.values());
       input.put("shippingScope", ShippingState.values());
       PlanDraft draft;

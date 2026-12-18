@@ -18,7 +18,7 @@ The script creates a private, Git-ignored `.env` and refuses to overwrite an exi
 
 For a new volume, run `./ops/scripts/analytics.sh setup` once after migration to populate the eight synthetic tables. **Setup replaces the analytics rows.** Use only `migrate` on an existing seeded volume. It preserves analytics data and saved answers. The backend now requires the application database. Flyway migrates it at startup.
 
-Model calls are disabled by default. For live questions, supply `GEMINI_API_KEY` in the ignored root `.env` or shell, then run `docker compose -f compose.yaml -f ops/compose.live.yaml up -d --wait backend`. This sends questions to Gemini and consumes API quota. Use `docker compose up -d --wait backend` to disable calls. For a deterministic browser run without a key, see [workspace checks](#workspace-checks).
+Model calls are disabled by default. For live questions, supply `GEMINI_API_KEY` in the ignored root `.env` or shell, then run `docker compose -f compose.yaml -f ops/compose.live.yaml up -d --wait backend`. This sends the question and the full approved schema to Gemini and consumes API quota. The schema context includes reviewed descriptions, types, keys and joins. It excludes database comments and row values. Use `docker compose up -d --wait backend` to disable calls. For a deterministic browser run without a key, see [workspace checks](#workspace-checks).
 
 Open [InsightFlow](http://127.0.0.1:8081) using that exact hostname. Select **Sign in with Keycloak**. Look up the corresponding password locally in `.env`.
 
@@ -145,6 +145,6 @@ Normal verification uses deterministic fixtures. Live access is opt-in. To check
 ./ops/scripts/test-gemini.sh
 ```
 
-For the F006 monthly net revenue question, run `./ops/scripts/test-gemini.sh planning` from the repository root. The helper exports the key for Maven. Running Maven directly requires the key already exported in the same shell. The planning test checks Maharashtra and June through November 2026.
+For the [F009 full-schema planner](docs/features/F009-schema-rag.md) and the F006 monthly net revenue question, run `./ops/scripts/test-gemini.sh planning` from the repository root. The helper exports the key for Maven. Running Maven directly requires the key already exported in the same shell. The planning test checks Maharashtra and June through November 2026.
 
 This uses Gemini API quota. The default test enables AI in an isolated Spring context, sends “Show sales in Maharashtra” and expects a typed region of Maharashtra. Look for `outcome="SUCCESS"` and a passing test. The helper reads only the API key from the file. The normal backend requires explicit `AI_ENABLED=true` and an exported `GEMINI_API_KEY` to enable the client. Set `AI_MODEL` to override the default `gemini-3.5-flash-lite`. See the [F005 checks](docs/features/F005-spring-ai-integration.md#manual-checks) for offline tests and failure cases.

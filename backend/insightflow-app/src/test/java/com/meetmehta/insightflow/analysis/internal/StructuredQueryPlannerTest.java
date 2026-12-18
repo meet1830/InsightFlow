@@ -25,6 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @SpringJUnitConfig({
   StructuredQueryPlanner.class,
+  FullSchemaContextProvider.class,
   StructuredQueryPlannerTest.Security.class,
   JsonMapper.class
 })
@@ -41,10 +42,73 @@ class StructuredQueryPlannerTest {
     return new SchemaCatalog.Snapshot(
         "v1",
         Instant.EPOCH,
-        List.of("orders", "order_items", "regions", "products", "payments", "returns", "categories")
-            .stream()
-            .map(name -> new SchemaCatalog.Table(name, "private metadata", List.of()))
-            .toList());
+        List.of(
+            table("regions", column("state_name", "text")),
+            table("customers", column("segment", "text")),
+            table("categories", column("name", "text")),
+            table("products", reference("category_id", "categories.id"), column("name", "text")),
+            table(
+                "orders",
+                reference("customer_id", "customers.id"),
+                reference("shipping_region_id", "regions.id"),
+                column("placed_at", "timestamp with time zone"),
+                column("status", "text")),
+            table(
+                "order_items",
+                reference("order_id", "orders.id"),
+                reference("product_id", "products.id"),
+                column("quantity", "integer"),
+                column("unit_price", "numeric(12,2)")),
+            table(
+                "payments",
+                reference("order_id", "orders.id"),
+                column("amount", "numeric(12,2)"),
+                column("status", "text")),
+            table(
+                "returns",
+                reference("item_id", "order_items.id"),
+                column("quantity", "integer"),
+                column("refund_amount", "numeric(12,2)"),
+                column("status", "text"),
+                column("settled_at", "timestamp with time zone"))));
+  }
+
+  private static SchemaCatalog.Table table(String name, SchemaCatalog.Column... columns) {
+    var fields = new ArrayList<>(List.of(columns));
+    fields.addFirst(
+        new SchemaCatalog.Column("id", "integer", "private metadata", false, true, true, null));
+    return new SchemaCatalog.Table(name, "private metadata", fields);
+  }
+
+  private static SchemaCatalog.Column column(String name, String type) {
+    return new SchemaCatalog.Column(
+        name,
+        type,
+        "private metadata",
+        name.equals("settled_at"),
+        false,
+        name.equals("state_name"),
+        null);
+  }
+
+  private static SchemaCatalog.Column reference(String name, String target) {
+    return new SchemaCatalog.Column(
+        name, "integer", "private metadata", false, false, false, target);
+  }
+
+  @Test
+  void refreshedCatalogWithUnreviewedFieldStopsBeforeAnotherGeneration() {
+    var original = snapshot();
+    var changed = new ArrayList<>(original.tables());
+    changed.set(0, table("regions", column("private_field", "text")));
+    when(catalog.forPlanning())
+        .thenReturn(original, new SchemaCatalog.Snapshot("v2", Instant.now(), changed));
+    doReturn(new PlanDraft(Action.TREND, State.MAHARASHTRA, "6M", "", View.AUTO))
+        .when(gateway)
+        .generate(any(), anyString());
+    assertThat(planner.plan("trend")).isInstanceOf(Candidate.class);
+    assertThat(planner.plan("trend")).isEqualTo(Stopped.SCHEMA_UNAVAILABLE);
+    verify(gateway).generate(any(), anyString());
   }
 
   private Result ask(String question, PlanDraft draft) {
@@ -78,7 +142,15 @@ class StructuredQueryPlannerTest {
                 "Dates (Asia/Kolkata)", "2026-06-01 through 2026-11-30", Origin.RESOLVED),
             new AppliedValue("Demo reference date", "2026-12-01", Origin.DEFAULT),
             new AppliedValue("Chart", "LINE", Origin.DEFAULT));
-    verify(gateway).generate(any(), argThat(s -> !s.contains("private metadata")));
+    verify(gateway)
+        .generate(
+            any(),
+            argThat(
+                s ->
+                    !s.contains("private metadata")
+                        && s.contains("Refund amount in INR")
+                        && s.contains("customers")
+                        && s.contains("order_items.id")));
     var table =
         (Candidate)
             ask(

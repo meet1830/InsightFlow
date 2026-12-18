@@ -84,13 +84,13 @@ class SpringAiModelGatewayTest {
 
   private com.meetmehta.insightflow.analysis.api.QueryPlanner.Result plan(
       String first, String second) throws Exception {
+    var schemas = new FullSchemaContextProvider(StructuredQueryPlannerTest::snapshot);
     return withServer(
         200,
         i -> response(i == 1 ? first : second, "STOP", false),
         5000,
         gateway ->
-            new StructuredQueryPlanner(
-                    StructuredQueryPlannerTest::snapshot, gateway, new JsonMapper())
+            new StructuredQueryPlanner(schemas, gateway, new JsonMapper())
                 .plan("private-question"));
   }
 
@@ -101,10 +101,16 @@ class SpringAiModelGatewayTest {
         .isInstanceOf(com.meetmehta.insightflow.analysis.api.QueryPlanner.Candidate.class);
     assertThat(calls.get()).isEqualTo(2);
     assertThat(request.get())
-        .contains("JSON_ONLY", "private-question", "responseJsonSchema", "2026-12-01")
+        .contains(
+            "JSON_ONLY",
+            "shipping_region_id",
+            "regions.id",
+            "private-question",
+            "responseJsonSchema",
+            "2026-12-01")
         .doesNotContain("```json", "private metadata");
     assertThat(logs.getAll())
-        .contains("JSON_FENCE", "plan-v1")
+        .contains("JSON_FENCE", "plan-v2")
         .doesNotContain("private-question", "MAHARASHTRA");
   }
 

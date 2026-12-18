@@ -18,7 +18,7 @@ class PlanningLiveIT {
             context -> {
               var planner =
                   new StructuredQueryPlanner(
-                      StructuredQueryPlannerTest::snapshot,
+                      new FullSchemaContextProvider(StructuredQueryPlannerTest::snapshot),
                       context.getBean(ModelGateway.class),
                       new JsonMapper());
               var result =
