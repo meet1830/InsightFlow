@@ -1,16 +1,16 @@
 # F001 Project foundation
 
-**Done** · V0.1 Core · [Requirements](../REQUIREMENTS.md#3-v01-core)
+**Done** · M1 · Ask and verify · [Requirements](../REQUIREMENTS.md#4-engineering-baseline)
 
 ## Goal and dependencies
 
 Make the backend and frontend reproducible from a clean checkout and verify their first HTTP interaction locally and in CI. No prior feature is required. The generated Maven backend uses Java 25, Spring Boot 4.2.0, MVC, Validation and Actuator.
 
-The developer approved a modular monolith for V0.1 and extraction of analytics in F031 to isolate credentials and query resources after the demo works. On 2026-12-15 the developer approved the remaining CI and engineering recommendations, completing F001 design approval. The developer subsequently requested implementation.
+The developer approved a modular monolith for the first release. On 2026-12-15 the developer approved the remaining CI and engineering recommendations, completing F001 design approval. The developer subsequently requested implementation.
 
 ## Approved product decisions
 
-The developer confirmed InsightFlow and Indian e-commerce analytics. The domain supports regional permissions, returns and realistic revenue calculations using synthetic data.
+The developer confirmed InsightFlow and Indian e-commerce analytics. The domain supports regional comparisons, returns and realistic revenue calculations using synthetic data.
 
 ## Approved repository and backend decisions
 
@@ -19,13 +19,12 @@ The developer approved the monorepo and backend recommendations. The developer a
 - Initialize Git at the InsightFlow root with independent backend and frontend builds. Keep documentation, CI and shared local setup at the root. Separate repositories would require coordination for changes spanning the API and UI.
 - Keep the Maven wrapper scripts, `.mvn/` and POM together in the application directory. Align the root `.gitattributes` wrapper rule during implementation.
 - Use ports and adapters where business complexity warrants them. Keep simple features lightweight.
-- Use one Maven module and one Spring Boot application in V0.1. Group code by business capability under `com.meetmehta.insightflow`. Introduce packages as features arrive. Maven submodules offer compile-time isolation at the cost of more build configuration.
+- Use one Maven module and one Spring Boot application in the first release. Group code by business capability under `com.meetmehta.insightflow`. Introduce packages as features arrive. Maven submodules offer compile-time isolation at the cost of more build configuration.
 - Expose cross-module contracts in each capability's `api` package. Keep implementation classes under `internal`. Use ArchUnit tests in Maven verification to reject dependency cycles and imports of another module's internals. Spring Modulith is an alternative if we need broader module testing and documentation conventions.
-- The analysis workflow coordinates planning and execution. It passes a structured plan and trusted access context to `analytics.api`. Analytics owns validation, SQL generation, schema discovery and restricted database access. Keep persistence entities, Spring AI types and future gRPC classes out of the contract. In F031 a client adapter can implement the same Java interface.
 
 ## Approved application layout
 
-Use `backend/insightflow-app/` for the current application, with `backend/analytics-service/` in F031 and `backend/reporting-worker/` in F019. This keeps backend deployables together at the cost of one extra directory level. The original flat layout keeps current paths shorter but uses `backend/` for just one of three backend processes. Keep `frontend/` at the root and introduce `contracts/proto/` in F031. No parent POM is needed for F001. Create each directory when its application arrives.
+Keep the single Maven application in `backend/insightflow-app/` and the client in `frontend/`. Use root-level CI and Compose configuration.
 
 ## Approved frontend
 
@@ -50,7 +49,7 @@ Use one GitHub Actions workflow on pull requests and pushes to main. Run backend
 - Use feature branches and Conventional Commits. Prefer constructor injection, thin controllers, records for DTOs, typed configuration and manual mapping. Start without Lombok. Use BigDecimal for money, Instant for timestamps and LocalDate with an explicit business timezone for business dates.
 - Version business APIs under `/api/v1`, keep health unversioned and return resource-specific success responses. Centralize Spring exception handling with error codes and request IDs. Use SLF4J and Logback with JSON logs in containers.
 - HTTP and operations — use Problem Details for Spring API errors. Handle non-JSON proxy failures in the UI. Return a generated request ID and include it in structured request logs with method, route, status and duration. Omit bodies, credentials and query strings. Verify HTTP metrics through Micrometer without publishing management endpoints.
-- Keep local checks reproducible in the README. Require behavior and failure coverage without a global percentage threshold. Revisit browser automation in F013.
+- Keep local checks reproducible in the README. Require behavior and failure coverage without a global percentage threshold.
 
 ## Scope and acceptance criteria
 
@@ -76,11 +75,11 @@ Local checks on macOS arm64, JDK 25 and Node 22.24.0 on 2026-12-15
 | `./scripts/smoke.sh` | Passed both builds, Nginx page and health, API error, JSON log fields, backend outage and recovery. Test containers removed. |
 | Workflow | YAML parsed and component commands verified locally. Hosted GitHub Actions skipped because no remote is configured. |
 
-The first Spring test detected extra health groups. Disabling unused probes restored the exact contract. The first Compose probe assumed curl existed in the runtime. The replacement uses Bash TCP support in the selected Temurin image. Recheck this dependency if changing base images. npm 10 failed while resolving a Vitest upgrade, so npm 11 updated the lockfile. Clean installation with npm 10 then passed. The review covered the new file inventory, build inputs, proxy paths and ignored outputs. Git has no previous commit to compare against.
+The first Spring test detected extra health groups. Disabling unused probes restored the exact contract. The first Compose probe assumed curl existed in the runtime. The replacement uses Bash TCP support in the selected Temurin image. Recheck this dependency if changing base images. npm 10 failed while resolving a Vitest upgrade, so npm 11 updated the lockfile. Clean installation with npm 10 then passed. The review covered the new file inventory, build inputs, proxy paths and ignored outputs.
 
 ## Manual acceptance
 
-On 2026-12-15 the developer confirmed F001 worked as expected in manual testing and explicitly accepted it. Hosted CI remains unverified until a GitHub remote is configured.
+On 2026-12-15 the developer confirmed F001 worked as expected in manual testing and explicitly accepted it. Hosted CI was not verified during local acceptance.
 
 Follow the [README](../../README.md) for commands and prerequisites.
 
@@ -92,6 +91,6 @@ Follow the [README](../../README.md) for commands and prerequisites.
 
 ## Learning handoff
 
-Trace a click from App.tsx through Vite or Nginx to Actuator, then inspect RequestLogFilter and the Micrometer assertion. A single relative URL simplifies the client, while two proxy configurations require independent checks. The smoke test checks HTTP behavior and component tests check rendering. Full browser automation remains planned for F013.
+Trace a click from App.tsx through Vite or Nginx to Actuator, then inspect RequestLogFilter and the Micrometer assertion. A single relative URL simplifies the client, while two proxy configurations require independent checks. The smoke test checks HTTP behavior and component tests check rendering.
 
 Interview question — Why can a healthy static frontend show an unavailable backend, and how would you distinguish a proxy routing failure from a Spring application failure using the HTTP response and request logs?

@@ -1,19 +1,19 @@
 # InsightFlow contributor instructions
 
-Build an independent, backend-focused Java full-stack analytics application with Spring Boot and Spring AI. Deliver the four cumulative milestones in the 2.0 roadmap. Keep the first release simple and teach production engineering through each feature. The developer owns scope, architecture, technology selection and manual acceptance. Codex owns implementation, automated verification, documentation and the learning handoff.
+Build an independent, backend-focused Java full-stack analytics application with Spring Boot and Spring AI. Deliver the four cumulative milestones in the roadmap. Keep the first release simple and teach production engineering through each feature. The developer owns scope, architecture, technology selection and manual acceptance. Codex owns implementation, automated verification, documentation and the learning handoff.
 
 ## Start or resume a session
 
 Every session, read these files in order from the repository root.
 
 1. `AGENTS.md` defines the working agreement.
-2. `docs/REQUIREMENTS_2.0.md` defines the product, learning goals, requirements R1–R6 and engineering baseline.
+2. `docs/REQUIREMENTS.md` defines the product, learning goals, requirements R1–R6 and engineering baseline.
 3. `docs/ROADMAP.md` defines milestones M1–M4, feature outcomes, dependencies and demonstration checks.
 4. `docs/PROGRESS.md` records the current stage, outstanding decisions, blockers and next action. Follow its active feature link and resume at the recorded stage.
 
 If manual acceptance is pending, surface the checklist and unresolved issues. When asked to pick the next feature, respect the tracker's next action and choose the first unblocked roadmap entry in the current milestone. Check relevant Done records, implementation and tests before proposing changes. A roadmap entry never authorizes coding or cleanup.
 
-Keep `docs/REQUIREMENTS.md` as the original comparison baseline. Historical feature records preserve prior work and do not override newer product decisions. For DataAgent examples start with `docs/DATAAGENT_REFERENCE.md`. Inspect linked sources or `../DataAgent` only for unanswered questions. Keep DataAgent read-only and write independent code.
+For DataAgent examples start with `docs/DATAAGENT_REFERENCE.md`. Inspect linked sources or `../DataAgent` only for unanswered questions. Keep DataAgent read-only and write independent code.
 
 ## Work one feature at a time
 
@@ -42,4 +42,4 @@ Use one local Conventional Commit per accepted feature, including its implementa
 
 Give the developer reproducible setup steps, inputs, expected results and a relevant failure experiment. Include a brief walkthrough of the implementation, the main trade-off and an interview question the developer should be able to answer.
 
-Keep `PROGRESS.md` current at each transition so a fresh session can resume without chat history. Keep detailed decisions, contracts, tests and learning notes in the feature record. Update `docs/REQUIREMENTS_2.0.md` for approved product or design changes and `docs/ROADMAP.md` for changes to feature scope, dependencies or order. Preserve IDs and existing feature paths. Reserve `DATAAGENT_REFERENCE.md` for verified findings about the original project.
+Keep `PROGRESS.md` current at each transition so a fresh session can resume without chat history. Keep detailed decisions, contracts, tests and learning notes in the feature record. Update `docs/REQUIREMENTS.md` for approved product or design changes and `docs/ROADMAP.md` for changes to feature scope, dependencies or order. Preserve IDs and existing feature paths. Reserve `DATAAGENT_REFERENCE.md` for verified findings about DataAgent.
