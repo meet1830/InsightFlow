@@ -1,5 +1,0 @@
-services:
-  backend:
-    environment:
-      AI_ENABLED: "true"
-      GEMINI_API_KEY: ${GEMINI_API_KEY:?Set GEMINI_API_KEY to enable live questions}

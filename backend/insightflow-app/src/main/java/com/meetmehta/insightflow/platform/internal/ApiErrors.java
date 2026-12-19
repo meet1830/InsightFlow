@@ -1,30 +1,23 @@
 package com.meetmehta.insightflow.platform.internal;
 
-import com.meetmehta.insightflow.platform.api.ApiProblems;
-import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.http.*;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 @RestControllerAdvice
 final class ApiErrors extends ResponseEntityExceptionHandler {
-  @ExceptionHandler(Exception.class)
-  ProblemDetail unexpected(Exception failure) throws Exception {
-    // Let Spring Security apply the same policy as for filter-level failures.
-    if (failure instanceof AccessDeniedException || failure instanceof AuthenticationException) {
-      throw failure;
-    }
-    LoggerFactory.getLogger(ApiErrors.class)
-        .error("Unhandled API failure: {}", failure.getClass().getName());
-    return ApiProblems.create(HttpStatus.INTERNAL_SERVER_ERROR);
-  }
-
   @Override
   protected ResponseEntity<Object> createResponseEntity(
       Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-    return new ResponseEntity<>(ApiProblems.create(status), headers, status);
+    HttpStatus known = HttpStatus.resolve(status.value());
+    var problem =
+        ProblemDetail.forStatusAndDetail(
+            status,
+            status.value() == 404 ? "Resource not found." : "Request could not be completed.");
+    problem.setProperty("errorCode", known == null ? "HTTP_" + status.value() : known.name());
+    problem.setProperty("requestId", MDC.get("requestId"));
+    return new ResponseEntity<>(problem, headers, status);
   }
 }

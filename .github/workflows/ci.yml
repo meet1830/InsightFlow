@@ -19,7 +19,6 @@ jobs:
           cache-dependency-path: backend/insightflow-app/pom.xml
       - run: ./mvnw -B -ntp verify
         working-directory: backend/insightflow-app
-      - run: ./ops/scripts/test-discovery.sh
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -41,25 +40,4 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: frontend/.nvmrc
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
-        working-directory: frontend
-      - run: BROWSER_TEST=1 ./ops/scripts/smoke.sh
-  analytics:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - run: ./ops/scripts/analytics.sh test
-      - name: Refuse to replace missing credentials for an existing volume
-        run: |
-          mv ops/analytics/.env.dataset "$RUNNER_TEMP/dataset-password"
-          if output=$(./ops/scripts/analytics.sh migrate 2>&1); then
-            exit 1
-          fi
-          grep -q 'Existing volume found' <<< "$output"
-          test ! -e ops/analytics/.env.dataset
+      - run: ./scripts/smoke.sh

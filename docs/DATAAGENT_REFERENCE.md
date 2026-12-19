@@ -4,17 +4,18 @@ Use this guide when a feature needs an implementation example. [REQUIREMENTS.md]
 
 **Source snapshot** — [spring-ai-alibaba/DataAgent at 27e7baa](https://github.com/spring-ai-alibaba/DataAgent/tree/27e7baa85db868a7364a977031f8f705d5988f1c). The read-only sibling checkout is at `../DataAgent` relative to the InsightFlow root. Access depends on workspace permissions. Links below pin the inspected commit and remain usable after this document moves.
 
-**Evidence** — Static inspection of source and test cases. No services, model calls or tests were run for this reference. Class names and state keys refer to DataAgent. Each “InsightFlow” paragraph is a recommendation for the rebuild.
+**Evidence** — Static inspection of source and test cases. No services, model calls or tests were run for this reference. Class names and state keys refer to DataAgent.
 
 | Working on | Start here |
 | --- | --- |
-| F001–F002 · project boundaries and access | [Workflow map](#workflow-map) and [stream contract](#request-and-stream-contract) |
-| F003–F004, F009 · database metadata and joins | [Schema pipeline](#schema-pipeline) |
-| F005–F007 · model calls, query planning and execution | [Prompts](#prompts-and-model-calls) and [SQL path](#sql-validation-execution-and-repair) |
-| F008, F011 · chat UI, follow-ups, cancellation | [Stream contract](#request-and-stream-contract) and [memory](#conversation-memory) |
-| F010, F025 · glossary retrieval | [Business evidence](#business-evidence) |
-| F017–F020 · human decisions and reports | [Review](#pause-and-resume) and [reports](#results-charts-and-reports) |
-| F012–F013, F026 · regression cases | [Test map](#tests-worth-adapting) |
+| project boundaries and access | [Workflow map](#workflow-map) and [stream contract](#request-and-stream-contract) |
+| database metadata and joins | [Schema pipeline](#schema-pipeline) |
+| model calls, query planning and execution | [Prompts](#prompts-and-model-calls) and [SQL path](#sql-validation-execution-and-repair) |
+| chat UI, follow-ups, cancellation | [Stream contract](#request-and-stream-contract) and [memory](#conversation-memory) |
+| glossary retrieval | [Business evidence](#business-evidence) |
+| human decisions and reports | [Review](#pause-and-resume) and [reports](#results-charts-and-reports) |
+| Exploratory analytics research | [Generation, enforcement, repair and glossary authorship](#exploratory-sql-and-glossary-authorship) |
+| regression cases | [Test map](#tests-worth-adapting) |
 | Other enterprise, MCP and deployment work | [Limits of this reference](#limits-of-this-reference) |
 
 ## Workflow map
@@ -33,8 +34,6 @@ Intent recognition → evidence recall → query enhancement
 
 This is the main route, not a fixed sequence. Intent, enhancement, schema and feasibility checks can end early. Relationship selection can retry. The SQL and Python branches have separate correction paths. [PlanExecutorNode](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/workflow/node/PlanExecutorNode.java#L49) validates the plan and selects a next action. [PlanExecutorDispatcher](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/workflow/dispatcher/PlanExecutorDispatcher.java#L36) can send an invalid plan back to the planner or end after the repair budget.
 
-**InsightFlow.** Keep the stage boundaries and explicit failure outcomes. A single typed analysis plan covers the initial aggregate queries. Skip the general task planner, Python branch and shared map of heterogeneous state. Authorization belongs in application services before retrieval and execution. DataAgent agent identifiers are not a substitute for a verified user or tenant.
-
 ## Request and stream contract
 
 1. The Nuxt [graph/index.ts](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-frontend-nuxt/app/services/graph/index.ts#L109) client builds query parameters and opens a browser `EventSource` at `/api/stream/search`. Its request and response types start at lines 24 and 46. Event types distinguish `NODE_OUTPUT`, `FINAL_ANSWER` and `HUMAN_FEEDBACK_REQUIRED`. Payload types separately distinguish SQL, Markdown, result sets and other content.
@@ -42,8 +41,6 @@ This is the main route, not a fixed sequence. Intent, enhancement, schema and fe
 3. [GraphServiceImpl](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/service/graph/GraphServiceImpl.java#L94) assigns a fresh `threadId` to a new graph run. A stable `conversationId` groups turns. Older clients can supply one ID for both. A feedback resume requires the existing run ID. The service associates each active run with an in-process stream context.
 4. In the same service, `subscribeToFlux` (253) connects graph output to stream handling. Inspect error (282), completion (314), node output (366) and streaming output (381) separately. Completion checks whether the graph is waiting for feedback before releasing its checkpoint.
 5. [GraphController](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/controller/GraphController.java#L106) and [GraphServiceImpl](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/service/graph/GraphServiceImpl.java#L129) distinguish stopping an exact run from stopping by conversation. Closing a browser connection and cancelling backend work are separate concerns.
-
-**InsightFlow.** Give conversations and runs distinct IDs everywhere. Persist status independently of the connection. Consider submitting the question in an authenticated POST and streaming only by run ID to keep question text out of URLs. Decide how the browser authenticates the stream, handles reconnects and cancels work in F008. Verify access when starting, reading and stopping a run. Preserve control events even when they carry no display text.
 
 ## Conversation memory
 
@@ -57,8 +54,6 @@ There are three separate lifecycles.
 
 The default [DataAgentConfiguration](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/config/DataAgentConfiguration.java#L330) chat memory uses a repository-backed message window with at least two messages and otherwise twice the configured turn history. `buildContext` (137 in the manager) formats user and assistant messages for later prompts.
 
-**InsightFlow.** Keep visible history separate from the bounded model input. Persist validated metric, region, period and grouping so “same period last year” can be resolved without feeding previous result tables to the model. Test parallel conversations, cancelled turns and access changes.
-
 ## Schema pipeline
 
 **Indexing.** The Nuxt [agentDatasource/index.ts](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-frontend-nuxt/app/services/agentDatasource/index.ts#L56) service exposes schema initialization and table selection. [SchemaServiceImpl](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/service/schema/SchemaServiceImpl.java#L128) builds database parameters from the selected schema and tables, reads foreign keys and table metadata, enriches metadata, creates separate column and table documents, and replaces documents for the data source. Inspect `replaceSchemaDocuments` (256) when designing refresh behavior.
@@ -67,16 +62,12 @@ The default [DataAgentConfiguration](https://github.com/spring-ai-alibaba/DataAg
 
 **Relationships.** [SchemaServiceImpl](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/service/schema/SchemaServiceImpl.java#L83) assembles schema information from documents. Helpers at 309–359 handle missing tables and columns referenced by foreign keys. [TableRelationNode](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/workflow/node/TableRelationNode.java#L162) merges configured logical relationships with the schema. Its selection step (189) calls `fineSelect` with the question, evidence and optional missing-schema advice.
 
-**InsightFlow.** Seed a small approved table and join catalog first. Add retrieval as an optimization in F009. Check permissions again when expanding foreign keys, including bridge tables. Test a question that requires orders and order items, a missing bridge and a renamed column after refresh. Compare retrieval against the full approved schema on the same questions.
-
 ## Business evidence
 
 - **Write path.** [businessKnowledge/index.ts](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-frontend-nuxt/app/services/businessKnowledge/index.ts#L85) exposes definition editing, recall toggling, embedding retries and refresh. [BusinessKnowledgeServiceImpl](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/service/business/BusinessKnowledgeServiceImpl.java#L89) converts a saved entry into a document and records embedding completion or failure. The recall toggle (198) updates the database. Refresh and retry start at 213 and 244.
 - **Eligibility.** [DynamicFilterService](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/service/vectorstore/DynamicFilterService.java#L42) builds filters by agent and vector type using eligible database IDs. This separates an entry's presence in the index from whether it should be retrieved.
 - **Read path.** [EvidenceRecallNode](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/workflow/node/EvidenceRecallNode.java#L101) extracts a standalone question from model output. It retrieves business terms and agent knowledge separately (151), formats evidence (189) and emits source information (332). Missing rewrite or empty matches yield a no-evidence value. Later steps consume `EVIDENCE`.
 - **Ordering.** This happens before schema retrieval. Business definitions can change which tables are needed. For instance, a net revenue definition that deducts refunds requires more information than a gross sales total.
-
-**InsightFlow.** Start with curated, versioned glossary definitions. Retain source IDs and distinguish disabled, failed-to-index and absent entries. A required missing definition should lead to clarification. A retrieved definition must resolve to an approved calculation. Keep free-form document ingestion deferred.
 
 ## Prompts and model calls
 
@@ -90,8 +81,6 @@ The default [DataAgentConfiguration](https://github.com/spring-ai-alibaba/DataAg
 | [semantic-consistency.txt](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/resources/prompts/semantic-consistency.txt#L1) and [sql-error-fixer.txt](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/resources/prompts/sql-error-fixer.txt#L1) | How does a validation failure change the next model request? |
 | [report-generator-plain.txt](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/resources/prompts/report-generator-plain.txt#L1) | Which plan and result fields are needed for a grounded summary? |
 
-**InsightFlow.** Version prompts and output schemas together. Test rendering with fixtures and record prompt versions in evaluation runs. Do not transplant instructions that expect raw SQL, Python or multi-step planner state into a typed output contract. Avoid logging complete prompts, question text or result rows.
-
 ## SQL validation, execution and repair
 
 | Boundary | DataAgent behavior |
@@ -102,7 +91,17 @@ The default [DataAgentConfiguration](https://github.com/spring-ai-alibaba/DataAg
 | Execute | [SqlExecuteNode](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/workflow/node/SqlExecuteNode.java#L129) invokes the database accessor and stores the successful step result. [AbstractAccessor](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/connector/accessor/AbstractAccessor.java#L117) delegates by operation name. The JDBC implementation in [SqlExecutor](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/connector/SqlExecutor.java#L46) sets maximum rows and statement timeout, applies dialect-specific schema handling and calls `executeQuery`. |
 | Route | [SQLExecutorDispatcher](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/workflow/dispatcher/SQLExecutorDispatcher.java#L32) sends an execution failure back to SQL generation. Success returns control to the plan executor. The report later reads the accumulated `SQL_EXECUTE_NODE_OUTPUT`. |
 
-**InsightFlow.** This is the main intentional departure. Let the model propose authorized metric and dimension identifiers, then have Java validate the complete plan, resolve application-owned SQL fragments and bind values. Use restricted database credentials, query deadlines and row bounds. An optional model check cannot override a deterministic rejection. Correct malformed plans within a budget, stop repeated failures, and never send an authorization failure back to the model as a repair task.
+## Exploratory SQL and glossary authorship
+
+Follow-up inspection of the pinned snapshot on 2026-12-18. These findings describe the graph path. No live questions were submitted.
+
+**What drives SQL generation?** [PromptHelper](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/prompt/PromptHelper.java#L117) renders the dialect, canonical question, selected schema, retrieved evidence, current step instruction and previous step results. [SqlGenerateNode](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/workflow/node/SqlGenerateNode.java#L184) budgets 8,000 characters for prior SQL results from this plan. This is separate from chat history. The [generation template](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/resources/prompts/new-sql-generate.txt#L39) requests one read-only SELECT or read-only CTE with explicit columns. The model composes joins, filters, grouping, order and limits. A glossary match is optional. An earlier feasibility check or missing schema can still prevent generation.
+
+**Which conditions are enforced?** The structural check in SqlUtil above uses Alibaba Druid. On parser failure the graph proceeds to model review. The [semantic review template](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/resources/prompts/semantic-consistency.txt#L37) asks the model to assess read-only behavior, schema validity, date boundaries, join duplication, aggregation grain and agreement with evidence. Those judgments are probabilistic. The traced Java check does not establish per-user row scope or column permissions. The [JDBC result-object path](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/connector/SqlExecutor.java#L35) sets a 1,000-row maximum and 30-second statement timeout. These are execution limits, separate from access controls.
+
+**How does repair stop?** [Repair prompt construction](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/prompt/PromptHelper.java#L167) adds the failed SQL and reason to the original inputs. Structural and semantic failures use the semantic retry path. Execution errors supply the exception message. Generated replacements go through validation again. The [configured budget](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/resources/application.yml#L69) is ten generation attempts per step, including the initial attempt. Success resets the count. The unchanged-SQL shortcut applies specifically to execution retries. See [retry and previous-result tests](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/test/java/com/alibaba/cloud/ai/dataagent/workflow/node/sql/SqlGenerateNodeTest.java#L239). A successful query alone does not demonstrate business correctness.
+
+**Who creates terms?** The [Nuxt form](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-frontend-nuxt/app/pages/knowledge/business.vue#L415) submits a term, description, synonyms, recall flag and agent ID through the [business knowledge controller](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/controller/BusinessKnowledgeController.java#L67). The service saves the record and attempts indexing. Failed embeddings leave a stored entry marked failed, covered by the [failure test](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/test/java/com/alibaba/cloud/ai/dataagent/service/business/BusinessKnowledgeServiceImplTest.java#L170). Startup can retry existing entries. The inspected chat workflow has no call to create a glossary term from an answer. Separately, [TableRelationNode](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/workflow/node/TableRelationNode.java#L128) loads semantic models for selected tables and [PlannerNode](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/workflow/node/PlannerNode.java#L85) reads the resulting prompt. These entries inform planning. The SQL generator still produces SQL text.
 
 ## Pause and resume
 
@@ -110,15 +109,11 @@ The default [DataAgentConfiguration](https://github.com/spring-ai-alibaba/DataAg
 
 [HumanFeedbackNode](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/workflow/node/HumanFeedbackNode.java#L39) checks the repair count, waits if feedback is missing and routes accepted plans onward. Rejection can reset the plan, return to step one and pass feedback to the planner. The node stops at three repairs. This is a plan revision interaction.
 
-**InsightFlow.** F012 answer ratings, DataAgent plan revision and F017 authorization decisions have different effects. Ratings never resume a run. A reviewer rejecting an operation ends that request. Persist a reviewable snapshot, requester, decision and reviewer. A changed plan needs fresh review. Recheck current access on resume and test duplicate decisions, restart during review and revoked access.
-
 ## Results, charts and reports
 
 - [SqlExecuteNode](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/workflow/node/SqlExecuteNode.java#L206) sends a base table first. A later optional result payload can add chart configuration. Configuration errors leave the table usable. SQL-only mode skips chart enrichment. [resultSet/index.ts](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-frontend-nuxt/app/services/resultSet/index.ts#L47) defines the corresponding result shape.
 - [ReportGeneratorNode](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/workflow/node/ReportGeneratorNode.java#L72) reads the canonical question, plan, current step and stored execution results. `generateReport` (144) renders the report prompt with agent-specific optimization settings. The node streams Markdown and records the completed report as `RESULT`.
 - [chat/index.ts](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-frontend-nuxt/app/services/chat/index.ts#L233) and [ChatController](https://github.com/spring-ai-alibaba/DataAgent/blob/27e7baa85db868a7364a977031f8f705d5988f1c/data-agent-management/src/main/java/com/alibaba/cloud/ai/dataagent/controller/ChatController.java#L192) provide a separate HTML download path. A streamed summary and a downloadable artifact are distinct concerns.
-
-**InsightFlow.** Render the table immediately and update its chart in place. If chart or summary generation fails, preserve the successful data and label the missing content. For F018–F020 define report ownership, snapshot versus refresh semantics and download authorization independently of conversation state. The scheduled worker, outbox and idempotent delivery are new designs.
 
 ## Tests worth adapting
 
