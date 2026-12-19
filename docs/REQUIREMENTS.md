@@ -107,6 +107,8 @@ Keep the investigation in ordinary Java steps with explicit outcomes. Use HTTP f
 
 Use deterministic model fixtures in CI, real PostgreSQL integration tests and browser tests across the full workflow. Evaluate live model quality separately with unseen questions. For each milestone, document the request path, one engineering trade-off, a reproducible failure experiment and an interview question.
 
+**Approved F002 identity design.** Use Keycloak OpenID Connect with Spring Security and a server-side session that expires after 30 idle minutes. Use a confidential Spring Boot BFF with S256 PKCE and Redis-backed Spring Session. Sign-out ends both application and Keycloak sessions. Require fresh login after expiry and fail closed on Redis outage. Bootstrap the first administrator from configuration. Store memberships and independent role grants in application PostgreSQL with Flyway and Spring Data JPA. See [F002](features/F002-identity-and-private-access.md) for identity binding and access checks.
+
 ## 5. Good to have after the first release
 
 | Capability | Introduce when |
@@ -122,7 +124,7 @@ Use deterministic model fixtures in CI, real PostgreSQL integration tests and br
 
 ### Engineering learning roadmap after the working version
 
-The developer explicitly wants hands-on Redis, Kafka, gRPC and other production technologies **after all four milestones work**. Preserve this ambition even if a small demo runs comfortably on one machine. Introduce one change at a time with a reproducible workload, failure experiment and before/after comparison. These exercises have no fixed order or first-release dependency.
+The developer explicitly wants hands-on Redis caching, Kafka, gRPC and other production technologies **after all four milestones work**. Preserve this ambition even if a small demo runs comfortably on one machine. Introduce one change at a time with a reproducible workload, failure experiment and before/after comparison. These exercises have no fixed order or first-release dependency.
 
 | Technology or topic | Practical exercise and evidence |
 | --- | --- |

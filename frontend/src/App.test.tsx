@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, fireEvent } from "@testing-library/react";
-import { App } from "./App";
+import { Health } from "./App";
 
 afterEach(() => {
   cleanup();
@@ -13,7 +13,7 @@ it("checks the proxy and recovers on retry", async () => {
     .mockRejectedValueOnce(new Error("offline"))
     .mockResolvedValueOnce(Response.json({ status: "UP" }));
   vi.stubGlobal("fetch", request);
-  render(<App />);
+  render(<Health />);
   expect(screen.getByRole("status")).toHaveTextContent("Checking");
   expect(request).toHaveBeenCalledWith("/api/health", expect.anything());
   fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
@@ -25,6 +25,6 @@ it.each([
   Response.json({ status: "UP" }, { status: 503 }),
 ])("rejects invalid or unhealthy responses", async (response) => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
-  render(<App />);
+  render(<Health />);
   expect(await screen.findByText("Unavailable")).toBeVisible();
 });

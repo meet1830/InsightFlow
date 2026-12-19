@@ -1,6 +1,20 @@
 spring:
   application:
     name: InsightFlow
+  session:
+    timeout: 30m
+    data.redis.namespace: insightflow:session
+  data.redis:
+    repositories.enabled: false
+    connect-timeout: 2s
+    timeout: 2s
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:15432/insightflow}
+    username: insightflow
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate.ddl-auto: validate
 management:
   endpoints:
     web:
@@ -17,3 +31,15 @@ management:
 logging:
   pattern:
     console: "%d{HH:mm:ss.SSS} %-5level %logger{36} [%X{requestId}] %msg %kvp%n"
+server:
+  servlet.session:
+    cookie:
+      http-only: true
+      same-site: lax
+      secure: true
+identity:
+  client-secret: ${OIDC_CLIENT_SECRET}
+  issuer: ${OIDC_ISSUER}
+  internal: ${identity.issuer}
+  origin: ${WEB_ORIGIN}
+  administrator: ${ADMIN_EMAIL:}

@@ -1,6 +1,6 @@
 # InsightFlow
 
-InsightFlow is a conversational analytics project for Indian e-commerce. The foundation checks connectivity between a React client and a Spring Boot backend. Authentication, data and model integration are planned in [the roadmap](docs/ROADMAP.md).
+InsightFlow is a conversational analytics project for Indian e-commerce. The React client signs in through Spring Boot and Keycloak. Redis stores Spring sessions and PostgreSQL stores team membership. See the [roadmap](docs/ROADMAP.md) for the upcoming administration and analysis features.
 
 ## Run the demo
 
@@ -10,22 +10,37 @@ With Docker and the Compose plugin running, start from the repository root.
 docker compose up --build
 ```
 
-Open [System status](http://127.0.0.1:8081). Expect **Available** after startup. Nginx serves the client and forwards `GET /api/health` to Spring Boot. Only the web port is published. Set `WEB_PORT` in an optional local `.env` if 8081 is taken. No database, API keys or environment file are required.
+If you ran the earlier F002 demo, run `docker compose down` once before starting. This recreates the Keycloak development realm with the confidential client settings and keeps PostgreSQL data.
+
+Open [InsightFlow](http://localhost:8081) using **localhost** so the registered redirect and session cookie match. Wait for **Available**, then select **Sign in with Keycloak**. Use a separate browser profile or fresh private window for each account. All synthetic accounts use the public demo password `demo-only`.
+
+| Username | Expected result |
+| --- | --- |
+| `admin` | Manage users only |
+| `analyst` | Analyze data only |
+| `both` | Both capabilities |
+| `outside` | Denied because the email has no membership |
+| `unverified` | Denied because the email is unverified |
+
+These are capability labels. Management and analysis screens arrive later. Sign out ends the app session and takes the browser through Keycloak logout. The next sign-in requires credentials. Sessions survive backend restarts while Redis is running. After 30 minutes without session activity, reload and sign in again.
+
+Compose publishes the web app on 8081, Keycloak on 18080, Redis on 16379 and PostgreSQL on 15432, all on loopback. Set `WEB_PORT` before first startup to change the web port. The demo uses public credentials and HTTP for local testing only. Keep the `demo` profile and imported realm out of deployed environments. PostgreSQL keeps memberships in a named volume across restarts.
 
 Try an outage in a second terminal.
 
 1. Run `docker compose stop backend`. Select **Check now** or wait for the next 15-second poll. The page stays open and shows **Unavailable**.
 2. Run `docker compose start backend`. Select **Retry** after startup. Expect **Available** again.
 3. Run `curl -i http://127.0.0.1:8081/api/missing`. Expect HTTP 404 and a Problem Details body. Match its `requestId` to the `X-Request-Id` header and the JSON entry in `docker compose logs backend`.
-4. Run `docker compose down` to stop the demo.
+4. Sign in, then run `docker compose stop redis`. Refresh the page. The session check should report an error and the API should return 503. Run `docker compose start redis` and check again. Demo Redis is ephemeral, so sign in again after it restarts.
+5. Run `docker compose down` to stop the demo.
 
 ## Develop locally
 
-Use JDK 25 and Node.js 22.24.0 with npm. The Maven wrapper downloads Maven on first use. Run these commands from the root in separate terminals.
+Stop the full Compose stack first. Start just the dependencies with `docker compose up -d --wait database redis keycloak`. Use JDK 25 and Node.js 22.24.0 with npm. The Maven wrapper downloads Maven on first use. Run these commands from the root in separate terminals.
 
 ```sh
 cd backend/insightflow-app
-./mvnw spring-boot:run
+./mvnw spring-boot:run -Dspring-boot.run.profiles=demo
 ```
 
 ```sh
@@ -34,11 +49,11 @@ npm ci
 npm run dev
 ```
 
-Open [Vite](http://localhost:5173). Vite forwards the same health URL to [Actuator](http://127.0.0.1:8080/actuator/health). A healthy response contains only `{"status":"UP"}`. Stop each process with Ctrl+C.
+Open [Vite](http://localhost:5173). Vite forwards the same health URL to [Actuator](http://127.0.0.1:8080/actuator/health). A healthy response contains only `{"status":"UP"}`. Stop each process with Ctrl+C and run `docker compose down` from the root.
 
 ## Verify changes
 
-Run from the root. The smoke test needs Docker Compose, Bash, curl and Python 3. It uses a separate Compose project and port 18081 by default, simulates a backend outage and removes its containers afterward.
+Run from the root. Backend tests require Docker for Testcontainers. The smoke test needs Docker Compose, Bash, curl and Python 3. It uses a separate Compose project and ports 18081, 25432, 26379 and 28080 by default, simulates a backend outage and removes its containers afterward.
 
 ```sh
 (cd backend/insightflow-app && ./mvnw verify)
