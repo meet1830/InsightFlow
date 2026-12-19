@@ -7,6 +7,26 @@ import java.util.List;
 public interface QueryPlanner {
   Result plan(String question);
 
+  Result plan(String question, Memory memory);
+
+  record Fields(
+      QueryPlan.Intent intent,
+      QueryPlan.ShippingState state,
+      String period,
+      String size,
+      Reason missing) {
+    public static Fields from(QueryPlan plan) {
+      return new Fields(
+          plan.intent(),
+          plan.shippingState(),
+          plan.startInclusive() + "/" + plan.endExclusive().minusDays(1),
+          plan.intent() == QueryPlan.Intent.RANKING ? Integer.toString(plan.limit()) : "",
+          null);
+    }
+  }
+
+  record Memory(Fields base, Fields pending) {}
+
   sealed interface Result permits Candidate, Clarification, Stopped, Definition {}
 
   record Definition(MetricDefinition citation) implements Result {}
@@ -18,6 +38,7 @@ public interface QueryPlanner {
   }
 
   enum Origin {
+    INHERITED,
     REQUESTED,
     RESOLVED,
     DEFAULT
@@ -25,13 +46,23 @@ public interface QueryPlanner {
 
   record AppliedValue(String parameter, String value, Origin origin) {}
 
-  record Candidate(QueryPlan plan, Chart chart, List<AppliedValue> applied) implements Result {
+  record Candidate(QueryPlan plan, Chart chart, List<AppliedValue> applied, QueryPlan previous)
+      implements Result {
+    public Candidate(QueryPlan plan, Chart chart, List<AppliedValue> applied) {
+      this(plan, chart, applied, null);
+    }
+
     public Candidate {
       applied = List.copyOf(applied);
     }
   }
 
-  record Clarification(Reason reason, List<AppliedValue> applied) implements Result {
+  record Clarification(Reason reason, List<AppliedValue> applied, Fields pending)
+      implements Result {
+    public Clarification(Reason reason, List<AppliedValue> applied) {
+      this(reason, applied, null);
+    }
+
     public Clarification {
       applied = List.copyOf(applied);
     }

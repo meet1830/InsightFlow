@@ -2,7 +2,17 @@
 
 **Product name:** InsightFlow · **Product:** Conversational business intelligence · **First milestone:** A working question-to-chart demo
 
-A business analyst should be able to ask a question in plain language, see the answer computed from authorized relational data, inspect the query and business definitions behind it, and ask a follow-up. Later releases let the analyst schedule that analysis and let other AI clients use the same capabilities.
+InsightFlow is an internal virtual data analyst for an Indian e-commerce company. Given a decision and business context, it independently investigates relevant leads using generated read-only SQL, asks about consequential ambiguity, and presents verifiable findings. Assumptions and limitations must be visible. Recommendations are optional. Users can revise the analysis conversationally and remain responsible for the final report.
+
+### Confirmed product direction from F011.0
+
+The [product decisions](features/F011.0-exploratory-analytics.md#product-direction) take precedence over conflicting earlier descriptions below. The numbered features still document the original plan and existing implementation pending a separate roadmap review.
+
+- All analysts can discover and query the entire analytics source, including new columns without manual registration. Minimize schema-specific code. Use a 30-second timeout and at most 10,000 returned rows per query. Keep application data separate.
+- Administration grants only user listing, addition by email and removal. Removed users lose access including active sessions. Analysis requires the analyst role. Analysts alone cannot list users.
+- From the first complete version, analysts can confirm reusable knowledge in chat and search, add, edit and delete shared terms on a glossary screen. Every new analysis, including follow-ups, automatically uses the latest definitions without prompting about revisions. Each response lists all applied terms and their definitions alongside assumptions and limitations.
+- Conversations and reports are private to their owner. Analysts can download a generated report and send it to their own email. Existing answers and their exports retain the definitions used when generated.
+- Future options include plan review, chat sharing by link, team report delivery and administrator controls to exclude tables or columns from analysis and all model inputs.
 
 ## 1. What has been agreed
 
@@ -47,10 +57,10 @@ The proposed access model starts with protected analyst and administration capab
 | Role | Intended access |
 | --- | --- |
 | Viewer | Open reports shared within their authorization scope. No ad hoc queries or scheduling. |
-| Analyst | Run permitted analyses, inspect sources, revisit personal conversations, rate answers and manage their own reports and schedules. |
-| Administrator | Manage source metadata and glossary entries, review requests and inspect usage and audit history within the authorized scope. |
+| Analyst | Analyze data, manage shared terms, inspect sources, revisit private conversations and download or email their own reports. |
+| Administrator | List, add and remove users. Analysis requires a separate analyst role. |
 
-Keep the frontend focused on six screens, introduced when useful. **Sign-in** opens the **analytics workspace**, the main demo screen. Put history beside the conversation and expose chart, table, SQL and sources as views of one answer. **Knowledge** manages definitions and indexing. **Reports** manages schedules, status and downloads. **Approvals** shows the requester, scope, reason and proposed query. **Administration** handles source configuration, schema refresh, usage and audit history. A seed script or protected API can support early administration before a dedicated screen is justified.
+Keep the frontend focused on six screens, introduced when useful. **Sign-in** opens the **analytics workspace**, the main demo screen. Put history beside the conversation and expose chart, table, SQL and sources as views of one answer. **Knowledge** manages definitions and indexing. **Reports** manages schedules, status and downloads. **Approvals** shows the requester, scope, reason and proposed query. **Administration** manages user access. A seed script or protected API can support early administration before a dedicated screen is justified.
 
 ## 3. V0.1 Core
 
@@ -165,7 +175,7 @@ Use a Java orchestrator with typed steps, explicit state and per-stage timings. 
 | F002 identity | Approved Spring Security BFF with Keycloak, OIDC authorization code flow with PKCE, server-side sessions, CSRF protection, independent roles and service-level ownership checks. |
 | F003–F004 data | Approved one root Compose file with isolated analytics networking and credentials. Use PostgreSQL and Flyway for the [fixed eight-table analytics fixture and metric definitions](features/F003-synthetic-analytics-dataset.md). Add tables through new migrations. F004 uses Spring JdbcClient with a dedicated HikariCP pool, restricted PostgreSQL grants and an application allowlist. Discover PostgreSQL catalog metadata on first use and support admin refresh of an in-memory snapshot. F008 approves Spring Data JPA for application entities and Spring JDBC for analytics execution and result batches. F008 approved two logical databases on one local PostgreSQL server with separate credentials. Application history and result batches remain application-owned after F031. The Analytics Service reads the source database with restricted credentials. |
 | F005–F007 AI and SQL | Use the approved internal `ModelGateway` interface with a `SpringAiModelGateway` adapter around Spring AI `ChatClient` for versioned prompts and typed responses. Approved Google Gemini Developer API with `gemini-3.5-flash-lite` for chat using the existing free plan. Use Spring JDBC with fixed, parameterized queries for the two F006 analysis shapes. |
-| F009–F011 retrieval | F010 uses Git-managed definitions, Spring AI with `gemini-embedding-001`, and Spring JDBC for exact pgvector search in the application database. Fall back to the approved glossary during embedding outages. Support cited standalone definitions and preserve source revisions with answers. Consider bounded chat memory in F011. F009 uses full-schema prompting without embeddings. Keep schema and glossary retrieval independently measurable. |
+| F009–F011 retrieval | F010 uses Git-managed definitions, Spring AI with `gemini-embedding-001`, and Spring JDBC for exact pgvector search in the application database. Fall back to the approved glossary during embedding outages. Support cited standalone definitions and preserve source revisions with answers. F011 uses PostgreSQL turn history with one active analysis per conversation. Java supplies the last authorized completed or empty plan’s structured fields and at most one pending clarification to the planner. Resolve monthly net revenue comparisons by validating and running both periods. F009 uses full-schema prompting without embeddings. Keep schema and glossary retrieval independently measurable. |
 | F014–F022 operations | Spring Cache with Redis, Resilience4j, Spring Kafka, MinIO or S3 and OpenTelemetry with Prometheus and Grafana. Build on SLF4J, Logback, Actuator and Micrometer introduced in Core. |
 | F028–F029 cloud | Consider AWS and Terraform. Choose the simplest deployment that demonstrates the intended operational skills. Kubernetes remains optional. |
 

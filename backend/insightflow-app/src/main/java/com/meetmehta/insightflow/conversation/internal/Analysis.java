@@ -41,7 +41,19 @@ class Analysis {
       Chart chart,
       Answer answer,
       JsonNode preview,
-      MetricDefinition citation) {
+      MetricDefinition citation,
+      Answer previous,
+      Fields pending) {
+    Details(
+        String message,
+        List<AppliedValue> applied,
+        Chart chart,
+        Answer answer,
+        JsonNode preview,
+        MetricDefinition citation) {
+      this(message, applied, chart, answer, preview, citation, null, null);
+    }
+
     Details(
         String message, List<AppliedValue> applied, Chart chart, Answer answer, JsonNode preview) {
       this(
@@ -61,13 +73,20 @@ class Analysis {
   record Snapshot(
       String analysisId,
       String conversationId,
+      String question,
+      int turnNumber,
       long sequence,
       Stage stage,
       boolean active,
       int received,
       Details details) {}
 
-  // Standalone analyses share their conversation's primary key until F011.
+  long conversationId;
+  int turnNumber;
+
+  @Column(columnDefinition = "text")
+  String question;
+
   @Id Long id;
 
   @Enumerated(EnumType.STRING)
@@ -83,7 +102,10 @@ class Analysis {
 
   protected Analysis() {}
 
-  Analysis(long id) {
+  Analysis(long id, long conversationId, int turnNumber, String question) {
+    this.conversationId = conversationId;
+    this.turnNumber = turnNumber;
+    this.question = question;
     this.id = id;
     stage = Stage.QUEUED;
     updatedAt = Instant.now();
@@ -93,7 +115,9 @@ class Analysis {
   Snapshot snapshot(JsonMapper json) {
     return new Snapshot(
         id.toString(),
-        id.toString(),
+        Long.toString(conversationId),
+        question,
+        turnNumber,
         revision,
         stage,
         stage.active(),

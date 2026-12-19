@@ -53,15 +53,18 @@ export function Definition({ citation }: { citation: Citation }) {
 export function Result({
   id,
   answer,
+  previous,
   chart,
   citation,
 }: {
   id: string;
   answer: Answer;
+  previous?: Answer;
   chart?: string;
   citation?: Citation;
 }) {
-  const { plan, rowCount } = answer;
+  const { plan } = answer;
+  const rowCount = answer.rowCount + (previous?.rowCount ?? 0);
   const trend = plan.intent === "TREND";
   const chartable =
     rowCount > 0 && rowCount <= 100 && chart === (trend ? "LINE" : "BAR");
@@ -89,7 +92,14 @@ export function Result({
         {answer.effectiveStates.join(", ")} · {plan.startInclusive} to{" "}
         {plan.endExclusive} (exclusive) · {answer.unit}
       </p>
-      {first && (
+      {previous && (
+        <p className="text-sm text-slate-600">
+          Previous year · {previous.plan.startInclusive} to{" "}
+          {previous.plan.endExclusive} (exclusive) · {previous.rowCount} months
+          with data
+        </p>
+      )}
+      {first && !previous && (
         <p>
           {rowCount} {trend ? "months with data" : "ranked categories"}.{" "}
           {offset
@@ -118,6 +128,7 @@ export function Result({
       {view === "SQL" ? (
         <pre className="overflow-auto rounded-lg bg-slate-900 p-4 text-xs text-white">
           {answer.sql}
+          {previous && "\n\n-- Previous year\n" + previous.sql}
         </pre>
       ) : view === "Sources" ? (
         <div className="space-y-2 break-words">
@@ -144,11 +155,34 @@ export function Result({
         "Loading rows…"
       ) : view === "Chart" ? (
         <Suspense fallback="Loading chart…">
-          <Chart rows={rows} trend={trend} />
+          <Chart
+            rows={rows}
+            trend={trend}
+            split={previous ? answer.rowCount : undefined}
+          />
         </Suspense>
       ) : (
         <>
-          <Rows rows={rows} />
+          {previous ? (
+            <>
+              {offset < answer.rowCount && (
+                <>
+                  <h3>Selected period</h3>
+                  <Rows rows={rows.slice(0, answer.rowCount - offset)} />
+                </>
+              )}
+              {offset + rows.length > answer.rowCount && (
+                <>
+                  <h3>Previous year</h3>
+                  <Rows
+                    rows={rows.slice(Math.max(0, answer.rowCount - offset))}
+                  />
+                </>
+              )}
+            </>
+          ) : (
+            <Rows rows={rows} />
+          )}
           {rowCount > 100 && (
             <div className="flex justify-between">
               <Button

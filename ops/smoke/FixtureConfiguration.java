@@ -28,6 +28,14 @@ class FixtureConfiguration {
               new PlanDraft(Action.RANKING, State.MAHARASHTRA, "6M", "5", View.AUTO);
           case "How do late refunds affect net revenue?" ->
               new PlanDraft(Action.DEFINE_NET_REVENUE, State.ALL_AUTHORIZED, "", "", View.AUTO);
+          case "Compare that with the same period last year." ->
+              new PlanDraft(Action.COMPARE, State.INHERIT, "", "", View.AUTO);
+          case "Karnataka instead" ->
+              new PlanDraft(Action.REFINE, State.KARNATAKA, "", "", View.AUTO);
+          case "Top five categories by return rate" ->
+              new PlanDraft(Action.RANKING, State.ALL_AUTHORIZED, "", "5", View.AUTO);
+          case "June 2026" ->
+              new PlanDraft(Action.ANSWER, State.INHERIT, "2026-06-01/2026-06-30", "", View.AUTO);
           default -> new PlanDraft(Action.UNSUPPORTED, State.ALL_AUTHORIZED, "", "", View.AUTO);
         };
         return prompt.responseType().cast(draft);

@@ -6,6 +6,10 @@ record PlanDraft(Action action, State state, String period, String size, View vi
   enum Action {
     DEFINE_NET_REVENUE,
     DEFINE_UNIT_RETURN_RATE,
+    REFINE,
+    ANSWER,
+    COMPARE,
+    DEFINE_CURRENT,
     TREND,
     RANKING,
     AMBIGUOUS_REVENUE,
@@ -15,6 +19,7 @@ record PlanDraft(Action action, State state, String period, String size, View vi
   }
 
   enum State {
+    INHERIT,
     ALL_AUTHORIZED,
     MAHARASHTRA,
     KARNATAKA,

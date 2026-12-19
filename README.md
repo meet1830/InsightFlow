@@ -1,6 +1,6 @@
 # InsightFlow
 
-InsightFlow is a conversational analytics project for Indian e-commerce. Analysts can submit standalone questions, watch progress, cancel queries and inspect saved charts, tables, SQL and metric sources. See [the roadmap](docs/PROGRESS.md) for upcoming analytics features.
+InsightFlow is a conversational analytics project for Indian e-commerce. Analysts can ask questions and follow-ups, watch progress, cancel queries and inspect saved charts, tables, SQL and metric sources. See [the roadmap](docs/PROGRESS.md) for upcoming analytics features.
 
 Shared setup lives in `ops/`. Compose mounts the realm from `ops/keycloak/`. The scripts under `ops/scripts/` configure and verify the whole application.
 
@@ -18,7 +18,7 @@ The script creates a private, Git-ignored `.env` and refuses to overwrite an exi
 
 For a new volume, run `./ops/scripts/analytics.sh setup` once after migration to populate the eight synthetic tables. **Setup replaces the analytics rows.** Use only `migrate` on an existing seeded volume. It preserves analytics data and saved answers. The backend now requires the application database. Flyway migrates it at startup.
 
-Model calls are disabled by default. For live questions, supply `GEMINI_API_KEY` in the ignored root `.env` or shell, then run `docker compose -f compose.yaml -f ops/compose.live.yaml up -d --wait backend`. This sends the question, approved business definitions and the full approved schema to Gemini and consumes API quota. The schema context includes reviewed descriptions, types, keys and joins. It excludes database comments and row values. Use `docker compose up -d --wait backend` to disable calls. For a deterministic browser run without a key, see [workspace checks](#workspace-checks).
+Model calls are disabled by default. For live questions, supply `GEMINI_API_KEY` in the ignored root `.env` or shell, then run `docker compose -f compose.yaml -f ops/compose.live.yaml up -d --wait backend`. This sends the question, bounded analytical context for replies, approved business definitions and the full approved schema to Gemini and consumes API quota. The schema context includes reviewed descriptions, types, keys and joins. It excludes database comments and row values. Use `docker compose up -d --wait backend` to disable calls. For a deterministic browser run without a key, see [workspace checks](#workspace-checks).
 
 Open [InsightFlow](http://127.0.0.1:8081) using that exact hostname. Select **Sign in with Keycloak**. Look up the corresponding password locally in `.env`.
 
@@ -43,7 +43,7 @@ Try an outage in a second terminal.
 
 Run the demo setup above first. On an existing F009 volume use `./ops/scripts/analytics.sh migrate` and rebuild the app. The PostgreSQL 17 image now includes pgvector. The migration script installs the extension in `insightflow_app`. The application writer needs no extension privileges.
 
-Before indexing, live chat uses both reviewed definitions. For semantic ranking, configure the live key above and run these commands from the repository root. Indexing sends the two glossary entries to Gemini. Once indexed, live analysis also sends each question for embedding. Use synthetic questions only.
+Before indexing, live chat uses both reviewed definitions. For semantic ranking, configure the live key above and run these commands from the repository root. Indexing sends the two glossary entries to Gemini. Once indexed, live analysis also sends each question and relevant metric hints for embedding. Use synthetic questions only.
 
 ```sh
 docker compose -f compose.yaml -f ops/compose.live.yaml run --rm --no-deps backend --index-glossary
@@ -125,6 +125,12 @@ export ANALYTICS_PASSWORD="$(cut -d= -f2 ops/analytics/.env.reader)"
 ```
 
 Run `./ops/scripts/test-discovery.sh` with Docker and Java 25 for the isolated PostgreSQL integration suite. It creates a disposable Compose project using loopback port 55439 (override with `TEST_ANALYTICS_PORT`) and removes its volume on exit.
+
+## Conversation memory
+
+Ask the first monthly revenue example, then reply “Compare that with the same period last year.” The chart aligns corresponding months and the table shows the original dates for both periods. Reply “Karnataka instead” to change the shipping state on the base trend. Expand an earlier question to inspect the saved answer. **New conversation** starts with no analytical context.
+
+Each conversation accepts one active analysis. If a second tab changes the thread, review the latest answer before retrying your reply. See the [F011 manual checks](docs/features/F011-conversation-memory-and-follow-ups.md#manual-acceptance).
 
 ## Workspace checks
 

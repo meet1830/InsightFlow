@@ -26,6 +26,8 @@ export type Citation = {
 export type Snapshot = {
   analysisId: string;
   conversationId: string;
+  question: string;
+  turnNumber: number;
   sequence: number;
   active: boolean;
   stage: string;
@@ -34,19 +36,23 @@ export type Snapshot = {
     message?: string;
     applied?: { parameter: string; value: string; origin: string }[];
     answer?: Answer;
+    previous?: Answer;
     citation?: Citation;
     chart?: string;
     preview?: Row[];
   };
 };
 
-function snapshot(value: unknown, id?: string): Snapshot {
+export function snapshot(value: unknown, id?: string): Snapshot {
   if (
     !isRecord(value) ||
     typeof value.analysisId !== "string" ||
     !/^\d+$/.test(value.analysisId) ||
     (id && value.analysisId !== id) ||
-    value.conversationId !== value.analysisId ||
+    typeof value.conversationId !== "string" ||
+    !/^\d+$/.test(value.conversationId) ||
+    typeof value.question !== "string" ||
+    !Number.isSafeInteger(value.turnNumber) ||
     typeof value.active !== "boolean" ||
     !Number.isSafeInteger(value.sequence) ||
     !isRecord(value.details)
@@ -55,20 +61,28 @@ function snapshot(value: unknown, id?: string): Snapshot {
   return value as Snapshot;
 }
 
-export async function post(path: string, csrf: string, question?: string) {
+export async function post(
+  path: string,
+  csrf: string,
+  question?: string,
+  lastAnalysisId?: string,
+) {
   const response = await fetch("/api/v1/analyses" + path, {
     method: "POST",
     headers: { "X-CSRF-TOKEN": csrf, "Content-Type": "application/json" },
-    body: question ? JSON.stringify({ question }) : undefined,
+    body: question ? JSON.stringify({ question, lastAnalysisId }) : undefined,
   });
   if (!response.ok) throw new ApiError(response);
   return snapshot(await response.json());
 }
 
-export function useAnalysis(id: string) {
+export function useAnalysis(turn?: Snapshot) {
+  const id = turn?.analysisId;
   const cache = useQueryClient();
   const query = useQuery({
     queryKey: ["analysis", id],
+    enabled: !!turn?.active,
+    initialData: turn,
     queryFn: async () => snapshot(await get("analyses/" + id), id),
     structuralSharing: (previous, next) =>
       (previous as Snapshot | undefined)?.sequence !== undefined &&

@@ -34,9 +34,63 @@ class AnalysisStore implements ApplicationRunner {
   @Transactional
   public Snapshot create(UserKey owner, String question) {
     var conversation = conversations.save(new Conversation(owner, question));
-    var analysis = new Analysis(conversation.id);
+    return insert(conversation.id, 1, question);
+  }
+
+  @Transactional
+  public Snapshot append(long conversationId, long expected, String question) {
+    entities.find(Conversation.class, conversationId, LockModeType.PESSIMISTIC_WRITE);
+    var last =
+        entities
+            .createQuery(
+                "from Analysis where conversationId=:id order by turnNumber desc", Analysis.class)
+            .setParameter("id", conversationId)
+            .setMaxResults(1)
+            .getResultList()
+            .stream()
+            .findFirst()
+            .orElseThrow(ConversationService::missing);
+    if (last.id != expected || last.stage.active())
+      throw new org.springframework.web.server.ResponseStatusException(
+          org.springframework.http.HttpStatus.CONFLICT);
+    return insert(conversationId, last.turnNumber + 1, question);
+  }
+
+  private Snapshot insert(long conversationId, int turn, String question) {
+    var id = jdbc.queryForObject("select nextval('analysis_ids')", Long.class);
+    var analysis = new Analysis(id, conversationId, turn, question);
     entities.persist(analysis);
     return analysis.snapshot(json);
+  }
+
+  @Transactional(readOnly = true)
+  public List<Snapshot> turns(long conversationId, int before) {
+    return entities
+        .createQuery(
+            "from Analysis where conversationId=:id and turnNumber<:before order by turnNumber desc",
+            Analysis.class)
+        .setParameter("id", conversationId)
+        .setParameter("before", before)
+        .setMaxResults(10)
+        .getResultList()
+        .stream()
+        .map(t -> t.snapshot(json))
+        .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public Optional<Snapshot> latest(long conversationId, List<Stage> stages) {
+    return entities
+        .createQuery(
+            "from Analysis where conversationId=:id and stage in :stages order by turnNumber desc",
+            Analysis.class)
+        .setParameter("id", conversationId)
+        .setParameter("stages", stages)
+        .setMaxResults(1)
+        .getResultList()
+        .stream()
+        .findFirst()
+        .map(t -> t.snapshot(json));
   }
 
   @Transactional(readOnly = true)
@@ -73,7 +127,9 @@ class AnalysisStore implements ApplicationRunner {
               json.valueToTree(batch.subList(0, Math.min(3, batch.size()))));
     }
     if ((stage == COMPLETED || stage == EMPTY)
-        && analysis.received != details.answer().rowCount()) {
+        && analysis.received
+            != details.answer().rowCount()
+                + (details.previous() == null ? 0 : details.previous().rowCount())) {
       stage = FAILED;
       details = Details.message("Incomplete result. Please try again.");
     }

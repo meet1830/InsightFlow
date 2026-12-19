@@ -117,7 +117,7 @@ class SpringAiModelGatewayTest {
             "2026-12-01")
         .doesNotContain("```json", "private metadata");
     assertThat(logs.getAll())
-        .contains("JSON_FENCE", "plan-v3")
+        .contains("JSON_FENCE", "plan-v4")
         .doesNotContain("private-question", "MAHARASHTRA");
   }
 

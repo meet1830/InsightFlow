@@ -348,4 +348,66 @@ class StructuredQueryPlannerTest {
         .generate(any(), anyString());
     assertThat(limited.plan("net sales")).isEqualTo(Stopped.DEFINITION_UNAVAILABLE);
   }
+
+  @Test
+  void explicitOverrideFreezesDatesAndComparisonUsesCurrentSchema() {
+    var first =
+        (Candidate)
+            ask("trend", new PlanDraft(Action.TREND, State.MAHARASHTRA, "6M", "", View.AUTO));
+    var memory = new Memory(Fields.from(first.plan()), null);
+    doReturn(
+            new PlanDraft(Action.REFINE, State.KARNATAKA, "", "", View.AUTO),
+            new PlanDraft(Action.COMPARE, State.INHERIT, "", "", View.AUTO),
+            new PlanDraft(Action.DEFINE_CURRENT, State.ALL_AUTHORIZED, "", "", View.AUTO),
+            new PlanDraft(Action.RANKING, State.ALL_AUTHORIZED, "1M", "3", View.AUTO))
+        .when(gateway)
+        .generate(any(), anyString());
+    var changed = (Candidate) planner.plan("Karnataka instead", memory);
+    assertThat(changed.applied())
+        .contains(
+            new AppliedValue("Shipping state", "Karnataka", Origin.REQUESTED),
+            new AppliedValue("Metric", "Net revenue", Origin.INHERITED));
+    var next = new Memory(Fields.from(changed.plan()), null);
+    var comparison = (Candidate) planner.plan("Compare that with the same period last year", next);
+    assertThat(comparison.plan()).isEqualTo(changed.plan());
+    assertThat(comparison.previous().shippingState()).isEqualTo(ShippingState.KARNATAKA);
+    assertThat(comparison.previous().startInclusive()).isEqualTo(LocalDate.of(2025, 6, 1));
+    assertThat(comparison.previous().endExclusive()).isEqualTo(LocalDate.of(2025, 12, 1));
+    assertThat(comparison.previous().schemaVersion()).isEqualTo("v1");
+    assertThat(planner.plan("What does that mean?", next))
+        .isEqualTo(new Definition(MetricDefinition.REVENUE));
+    var fresh = (Candidate) planner.plan("Top 3 categories by return rate last month", next);
+    assertThat(fresh.plan().shippingState()).isEqualTo(ShippingState.ALL_AUTHORIZED);
+    verify(gateway)
+        .generate(
+            any(),
+            argThat(
+                input ->
+                    input.contains("Karnataka instead")
+                        && input.contains("2026-06-01/2026-11-30")
+                        && !input.contains("6M")
+                        && !input.contains("rowCount")));
+  }
+
+  @Test
+  void answersPendingPeriodWithoutCarryingUnrelatedFields() {
+    var pending =
+        (Clarification)
+            ask("rank", new PlanDraft(Action.RANKING, State.ALL_AUTHORIZED, "", "5", View.AUTO));
+    doReturn(new PlanDraft(Action.ANSWER, State.INHERIT, "2026-06-01/2026-06-30", "", View.AUTO))
+        .when(gateway)
+        .generate(any(), anyString());
+    var ranking = (Candidate) planner.plan("June 2026", new Memory(null, pending.pending()));
+    assertThat(ranking.plan().limit()).isEqualTo(5);
+    assertThat(ranking.plan().endExclusive()).isEqualTo(LocalDate.of(2026, 7, 1));
+    assertThat(ranking.applied())
+        .contains(new AppliedValue("Top categories", "5", Origin.INHERITED));
+    assertThat(planner.plan("June 2026")).isInstanceOf(Clarification.class);
+    doReturn(new PlanDraft(Action.COMPARE, State.INHERIT, "", "", View.AUTO))
+        .when(gateway)
+        .generate(any(), anyString());
+    assertThat(planner.plan("Compare that")).isInstanceOf(Clarification.class);
+    assertThat(planner.plan("Compare that", new Memory(Fields.from(ranking.plan()), null)))
+        .isEqualTo(Stopped.UNSUPPORTED);
+  }
 }

@@ -3,13 +3,14 @@ import {
   QueryClient,
   QueryClientProvider,
   useMutation,
+  useInfiniteQuery,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import { ArrowUpRight, History, Square } from "lucide-react";
 import { get, isRecord, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import { post, useAnalysis } from "./analysis";
+import { post, useAnalysis, snapshot, type Snapshot } from "./analysis";
 import { Definition, Result, Rows } from "./Result";
 
 type Conversation = { id: string; title: string };
@@ -62,12 +63,44 @@ function Desk({ selected, csrf }: Props) {
       return data.map(conversation);
     },
   });
+  const thread = useInfiniteQuery({
+    queryKey: ["thread", id],
+    enabled: !!id && current.isSuccess,
+    initialPageParam: 2147483647,
+    queryFn: async ({ pageParam }) => {
+      const data = await get("analyses/threads/" + id + "?before=" + pageParam);
+      if (!Array.isArray(data)) throw new Error("Invalid thread");
+      return data.map((value) => {
+        const turn = snapshot(value);
+        if (turn.conversationId !== id) throw new Error("Wrong conversation");
+        return turn;
+      });
+    },
+    getNextPageParam: (page) => {
+      const oldest = page.at(-1);
+      return oldest && oldest.turnNumber > 1 ? oldest.turnNumber : undefined;
+    },
+  });
+  const turns = thread.data?.pages.flat() ?? [];
+  const head = turns[0];
+  const live = useAnalysis(head);
+  const latest = head?.active ? live.data : head;
+  const blocked =
+    !!id &&
+    (!latest ||
+      latest.active ||
+      thread.isFetching ||
+      thread.isError ||
+      live.isError);
   const submit = useMutation({
-    mutationFn: (question: string) => post("", csrf, question),
+    mutationFn: (question: string) =>
+      post(id ? "/threads/" + id : "", csrf, question, head?.analysisId),
     onSuccess: (data, question) => {
       const key = data.conversationId;
-      cache.setQueryData(["analysis", key], data);
-      cache.setQueryData(["conversation", key], { id: key, title: question });
+      cache.setQueryData(["analysis", data.analysisId], data);
+      void cache.invalidateQueries({ queryKey: ["thread", key] });
+      if (!id)
+        cache.setQueryData(["conversation", key], { id: key, title: question });
       void cache.invalidateQueries({ queryKey: ["history"] });
       setId(key);
       setDraft("");
@@ -81,6 +114,9 @@ function Desk({ selected, csrf }: Props) {
   return (
     <div className="grid gap-6 border-t border-slate-200 pt-6 md:grid-cols-[14rem_minmax(0,1fr)]">
       <aside className="order-last md:order-first">
+        <a href="/workspace" className="mb-5 block font-medium text-teal-800">
+          + New conversation
+        </a>
         <h2 className="mb-4 flex items-center gap-2 font-semibold">
           <History size={17} />
           History
@@ -104,11 +140,46 @@ function Desk({ selected, csrf }: Props) {
         <h1 className="text-2xl font-semibold tracking-tight">
           Analytics workspace
         </h1>
+        {thread.isError && (
+          <p role="alert">
+            Unable to load conversation.{" "}
+            <button onClick={() => void thread.refetch()}>Retry</button>
+          </p>
+        )}
+        {thread.hasNextPage && (
+          <Button
+            disabled={thread.isFetching}
+            onClick={() => void thread.fetchNextPage()}
+          >
+            Earlier turns
+          </Button>
+        )}
+        {turns
+          .slice(1)
+          .reverse()
+          .map((turn) => (
+            <Earlier key={turn.analysisId} turn={turn} csrf={csrf} />
+          ))}
+        {latest && (
+          <>
+            <h2 className="break-words text-lg font-semibold">
+              {latest.question}
+            </h2>
+            {live.isError ? (
+              <p role="alert">
+                Analysis unavailable. <a href={"/workspace/" + id}>Retry</a>
+              </p>
+            ) : (
+              <Progress key={latest.analysisId} data={latest} csrf={csrf} />
+            )}
+          </>
+        )}
         <form
           className="rounded-xl border border-slate-300 p-3 focus-within:border-teal-700"
           onSubmit={(event) => {
             event.preventDefault();
-            if (draft.trim() && !submit.isPending) submit.mutate(draft.trim());
+            if (draft.trim() && !blocked && !submit.isPending)
+              submit.mutate(draft.trim());
           }}
         >
           <textarea
@@ -121,15 +192,24 @@ function Desk({ selected, csrf }: Props) {
           />
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-slate-500">
-              Each question starts a new analysis.
+              {id ? "Reply in this conversation" : "Start a new conversation"}
             </span>
-            <Button disabled={!draft.trim() || submit.isPending}>
-              Analyze <ArrowUpRight size={16} />
+            <Button disabled={!draft.trim() || blocked || submit.isPending}>
+              {id ? "Reply" : "Analyze"} <ArrowUpRight size={16} />
             </Button>
           </div>
         </form>
         {submit.isError && (
-          <p role="alert">Could not submit. Check history before retrying.</p>
+          <p role="alert">
+            {submit.error instanceof ApiError && submit.error.status === 409 ? (
+              <>
+                Conversation changed.{" "}
+                <a href={"/workspace/" + id}>Reload before replying.</a>
+              </>
+            ) : (
+              "Could not submit. Check history before retrying."
+            )}
+          </p>
         )}
         {!id && (
           <div className="space-y-3">
@@ -145,36 +225,33 @@ function Desk({ selected, csrf }: Props) {
             ))}
           </div>
         )}
-        {id && current.data && (
-          <>
-            <h2 className="break-words text-lg font-semibold">
-              {current.data.title}
-            </h2>
-            <Progress key={id} id={id} csrf={csrf} />
-          </>
-        )}
       </section>
     </div>
   );
 }
 
-function Progress({ id, csrf }: { id: string; csrf: string }) {
+function Earlier({ turn, csrf }: { turn: Snapshot; csrf: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+      className="space-y-4 border-b border-slate-200 pb-4"
+    >
+      <summary className="cursor-pointer break-words">
+        {turn.question} · {turn.stage}
+      </summary>
+      {open && <Progress data={turn} csrf={csrf} />}
+    </details>
+  );
+}
+
+function Progress({ data, csrf }: { data: Snapshot; csrf: string }) {
   const cache = useQueryClient();
-  const { data, error } = useAnalysis(id);
+  const id = data.analysisId;
   const stop = useMutation({
     mutationFn: () => post("/" + id + "/cancel", csrf),
     onSuccess: (value) => cache.setQueryData(["analysis", id], value),
   });
-  if (error)
-    return (
-      <p role="alert">
-        Analysis unavailable.{" "}
-        <a className="underline" href={"/workspace/" + id}>
-          Retry
-        </a>
-      </p>
-    );
-  if (!data) return <p>Loading analysis…</p>;
   const { stage, active, details, received } = data;
   return (
     <>
@@ -221,6 +298,7 @@ function Progress({ id, csrf }: { id: string; csrf: string }) {
         <Result
           id={id}
           answer={details.answer}
+          previous={details.previous}
           citation={details.citation}
           chart={details.chart}
         />

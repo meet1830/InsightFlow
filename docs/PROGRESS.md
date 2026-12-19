@@ -1,6 +1,30 @@
 # InsightFlow development progress
 
+Read [REQUIREMENTS_2.0.md](REQUIREMENTS_2.0.md) and [ROADMAP.md](ROADMAP.md) before this tracker. Use the roadmap for scope and this file for status.
+
 ## Current state
+
+| Item | Status |
+| --- | --- |
+| Current stage | Transition review before M1. No new roadmap feature has started. |
+| Active discussion | [F011.0 Virtual analyst direction](features/F011.0-exploratory-analytics.md) — In discussion. Product direction agreed and feature roadmap drafted. |
+| Pending manual acceptance | [F011 Conversation memory](features/F011-conversation-memory-and-follow-ups.md) — Awaiting manual testing. [Checklist](features/F011-conversation-memory-and-follow-ups.md#manual-acceptance). Live Gemini follow-ups remain unverified. |
+| Pending decisions | Existing work to retain, adapt, remove or defer. Migration, cleanup and individual feature designs remain unapproved. |
+
+**Next action.** Compare existing implementation, tests and saved data against R1–R6 and the roadmap. Discuss reuse, gaps, migration risks and regression checks before cleanup. Preserve pending F011 work. Start with the first unblocked M1 feature after the review.
+
+## Backlog
+
+| Milestone | Backlog IDs |
+| --- | --- |
+| [M1 Ask and verify](ROADMAP.md#m1--ask-and-verify) | F032, F033, F034, F035, F036, F037, F038, F039, F040, F041 |
+| [M2 Explain and remember](ROADMAP.md#m2--explain-and-remember) | F042, F043, F044, F045, F046, F047 |
+| [M3 Investigate and revise](ROADMAP.md#m3--investigate-and-revise) | F048, F049, F050, F051, F052, F053 |
+| [M4 Deliver and verify](ROADMAP.md#m4--deliver-and-verify) | F054, F055, F056, F057 |
+
+## Original project baseline
+
+The following snapshot preserves the original technical decisions for comparison. Historical F012–F031 plans remain in [REQUIREMENTS.md](REQUIREMENTS.md). Their release order and service extraction dates do not govern M1–M4.
 
 | Item | Status |
 | --- | --- |
@@ -18,53 +42,6 @@
 | Approved data access | Spring Data JPA for application entities and Spring JDBC for analytics execution and result batches. |
 | Approved streaming | REST + SSE with independent asynchronous execution and explicit cancellation. Disconnecting leaves execution running. |
 | Approved database layout | Two PostgreSQL databases on one local server with separate credentials. Application history and batches stay separate from the read-only analytics source. |
-| Active feature | None |
-| Pending manual verification | None |
-| Blockers and technical debt | R6 resolved in F008. Single-instance recovery and the lazy chart bundle size are documented in the feature record. |
-
-**Next action.** The developer will push F010, open a PR and merge into `main`. After merge, update local `main`, branch for F011 and discuss conversation memory and follow-ups.
-
-## Pending decisions
-
-Discuss context limits and follow-up resolution in F011. Defer RPC contracts and service authentication to F031.
-
-## Backlog
-
-### V0.1 Core
-
-[Release goal](REQUIREMENTS.md#3-v01-core) — Demonstrate a secure question-to-chart workflow with verifiable answers.
-
-- F011 Conversation memory and follow-ups
-- F012 Answer feedback and baseline AI evaluation
-- F013 MVP integration, setup guide and demo
-
-### V0.2 Essential
-
-[Release goal](REQUIREMENTS.md#4-v02-essential) — Demonstrate isolation, reliable reporting and recovery from failures.
-
-- F031 Analytics Service extraction using gRPC and Protobuf (first in V0.2, existing IDs preserved)
-- F014 Redis caching and invalidation
-- F015 Rate limiting and resilience
-- F016 Tenant isolation and audit history
-- F017 Human approval and workflow resumption
-- F018 Saved reports and exports
-- F019 Kafka reporting worker
-- F020 Scheduling, transactional outbox and idempotent delivery
-- F021 Observability and dashboards
-- F022 Load testing and performance improvements
-
-### V1.0 Great to have
-
-[Release goal](REQUIREMENTS.md#5-v10-great-to-have) — Demonstrate external AI integrations, measurable quality improvements and deployment.
-
-- F023 MCP server
-- F024 Scoped AI tool calling
-- F025 Hybrid retrieval
-- F026 AI regression testing
-- F027 Cost and model comparison
-- F028 Cloud deployment
-- F029 Delivery automation and orchestration assessment
-- F030 Portfolio documentation, benchmarks and demo video
 
 ## Done
 
@@ -83,6 +60,6 @@ Discuss context limits and follow-up resolution in F011. Defer RPC contracts and
 
 ## Tracker maintenance
 
-- When discussion begins, move the backlog entry to **Active feature** and link its permanent record using a path relative to this file, such as `features/F001-project-foundation.md`.
+- When discussion begins, move the ID from its backlog row to **Active feature** in Current state and link its permanent record using a path relative to this file, such as `features/F001-project-foundation.md`.
 - Update the status, pending decisions, blockers, manual verification and next action at each transition. Follow the workflow in `AGENTS.md`. Keep test results and detailed reasoning in the feature record.
-- After explicit developer acceptance, move the link to **Done** under its release. Keep the file in place and identify the next unblocked feature.
+- After explicit developer acceptance, move the link to **Done** under its milestone. Keep the file in place and identify the next unblocked feature.

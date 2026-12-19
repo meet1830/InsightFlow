@@ -26,6 +26,21 @@ class AnalysisController {
     return service.submit(request.question().strip());
   }
 
+  record Reply(@NotBlank @Size(max = 4000) String question, @Positive long lastAnalysisId) {}
+
+  @PostMapping("/threads/{conversationId}")
+  @ResponseStatus(HttpStatus.ACCEPTED)
+  Snapshot reply(@PathVariable long conversationId, @Valid @RequestBody Reply request) {
+    return service.reply(conversationId, request.lastAnalysisId(), request.question().strip());
+  }
+
+  @GetMapping("/threads/{conversationId}")
+  List<Snapshot> turns(
+      @PathVariable long conversationId,
+      @RequestParam(defaultValue = "2147483647") @Positive int before) {
+    return service.turns(conversationId, before);
+  }
+
   @GetMapping("/{id}")
   Snapshot read(@PathVariable long id) {
     return service.read(id);
