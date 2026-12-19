@@ -8,6 +8,14 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 @RestControllerAdvice
 final class ApiErrors extends ResponseEntityExceptionHandler {
+  @ExceptionHandler({
+    org.springframework.dao.DataAccessException.class,
+    org.springframework.transaction.TransactionException.class
+  })
+  ResponseEntity<Object> unavailable(WebRequest request) {
+    return createResponseEntity(null, new HttpHeaders(), HttpStatus.SERVICE_UNAVAILABLE, request);
+  }
+
   @Override
   protected ResponseEntity<Object> createResponseEntity(
       Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {

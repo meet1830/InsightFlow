@@ -16,7 +16,7 @@ Deliver a private question-to-table workflow against one automatically discovere
 | Feature | Requirement | Needs | Intended outcome and acceptance example |
 | --- | --- | --- | --- |
 | F001 Project foundation | R1–R6 | — | Make the Java backend and browser client reproducible. From a clean checkout start the app, check health, run both test suites and confirm a missing dependency produces an actionable error without exposing secrets. |
-| F002 Identity and private access | R1 | F001 | Verify sign-in and sign-out. Enforce independent roles in services. Anonymous requests fail, an admin alone cannot analyze and a dual-role account can. |
+| F002 Identity and private access | R1 | F001 | Verify confidential PKCE login, Redis session continuity, expiry, outages and Keycloak logout. Enforce independent roles in services. Anonymous requests fail, an admin alone cannot analyze and a dual-role account can. |
 | F003 Team administration | R1 | F002 | Let admins list users, add a verified email for analyst access and remove access. Test an existing session immediately after removal and deny analyst access to the user list. |
 | F004 Analytics source and fixtures | R2, R3 | F001 | Connect an isolated read-only analytics database. Seed the eight-table example reproducibly, verify reference calculations and demonstrate that the reader cannot write or access application data. |
 | F005 Schema discovery | R2 | F004 | Discover business tables, columns, descriptions, types, keys and relationships. Add a column without application registration and observe it after automatic refresh. Handle a removed column without relying on stale metadata. |
@@ -73,4 +73,4 @@ Complete the analyst's workflow and capture reproducible engineering evidence.
 
 ## After the working version
 
-Use [the later product and engineering roadmap](REQUIREMENTS.md#5-good-to-have-after-the-first-release) to choose the next experiment. Redis, Kafka and gRPC remain explicit learning goals. Assign new feature IDs when planning that work. Preserve existing IDs and records if sequencing changes.
+Use [the later product and engineering roadmap](REQUIREMENTS.md#5-good-to-have-after-the-first-release) to choose the next experiment. Redis caching, Kafka and gRPC remain explicit learning goals. Assign new feature IDs when planning that work. Preserve existing IDs and records if sequencing changes.

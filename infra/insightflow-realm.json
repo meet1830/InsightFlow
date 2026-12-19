@@ -1,0 +1,106 @@
+{
+  "realm": "insightflow",
+  "enabled": true,
+  "sslRequired": "none",
+  "clients": [
+    {
+      "clientId": "insightflow",
+      "publicClient": false,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:5173/login/oauth2/code/keycloak",
+        "http://localhost:${WEB_PORT}/login/oauth2/code/keycloak"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/?logout=done##http://localhost:${WEB_PORT}/?logout=done"
+      },
+      "secret": "${OIDC_CLIENT_SECRET}",
+      "clientAuthenticatorType": "client-secret"
+    }
+  ],
+  "users": [
+    {
+      "username": "admin",
+      "firstName": "Admin",
+      "lastName": "Demo",
+      "email": "admin@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo-only",
+          "temporary": false
+        }
+      ],
+      "id": "45169393-3a84-4ed7-b95f-c543539336b8"
+    },
+    {
+      "username": "analyst",
+      "firstName": "Analyst",
+      "lastName": "Demo",
+      "email": "analyst@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo-only",
+          "temporary": false
+        }
+      ],
+      "id": "ad949ba6-045f-47ef-ad81-bf3ae0159028"
+    },
+    {
+      "username": "both",
+      "firstName": "Both",
+      "lastName": "Demo",
+      "email": "both@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo-only",
+          "temporary": false
+        }
+      ],
+      "id": "6aaf79c7-3f4c-430f-8394-162abcac695a"
+    },
+    {
+      "username": "outside",
+      "firstName": "Outside",
+      "lastName": "Demo",
+      "email": "outside@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo-only",
+          "temporary": false
+        }
+      ],
+      "id": "1f5ce4cb-de00-4899-961f-470ac283afba"
+    },
+    {
+      "username": "unverified",
+      "firstName": "Unverified",
+      "lastName": "Demo",
+      "email": "unverified@example.test",
+      "emailVerified": false,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo-only",
+          "temporary": false
+        }
+      ],
+      "id": "ab27148b-56de-41ab-8345-1028b9d06c3f"
+    }
+  ],
+  "ssoSessionIdleTimeout": 1800
+}
