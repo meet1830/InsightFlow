@@ -10,6 +10,7 @@ class Membership {
   String issuer;
   String subject;
   boolean active;
+  Boolean bootstrap;
   boolean administrator;
   boolean analyst;
 }

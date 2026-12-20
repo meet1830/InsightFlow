@@ -1,6 +1,6 @@
 # InsightFlow
 
-InsightFlow is a conversational analytics project for Indian e-commerce. The React client signs in through Spring Boot and Keycloak. Redis stores Spring sessions and PostgreSQL stores team membership. See the [roadmap](docs/ROADMAP.md) for the upcoming administration and analysis features.
+InsightFlow is a conversational analytics project for Indian e-commerce. The React client signs in through Spring Boot and Keycloak. Redis stores Spring sessions and PostgreSQL stores team membership. See the [roadmap](docs/ROADMAP.md) for the upcoming analysis features.
 
 ## Run the demo
 
@@ -22,7 +22,9 @@ Open [InsightFlow](http://localhost:8081) using **localhost** so the registered 
 | `outside` | Denied because the email has no membership |
 | `unverified` | Denied because the email is unverified |
 
-These are capability labels. Management and analysis screens arrive later. Sign out ends the app session and takes the browser through Keycloak logout. The next sign-in requires credentials. Sessions survive backend restarts while Redis is running. After 30 minutes without session activity, reload and sign in again.
+As `admin`, select **Manage team** and add `outside@example.test`. Sign in as `outside` in another browser profile. Refresh the team list to check the first sign-in, then remove that account and reload its browser. Access ends on the next protected request. The table above describes the initial fixtures. Team changes persist across restarts. Re-adding an email creates a new analyst account, so avoid removing the dual-role demo user unless working with a disposable database. See the [F003 checklist](docs/features/F003-team-administration.md#manual-checklist).
+
+Analysis remains a capability label until F010. Sign out ends the app session and takes the browser through Keycloak logout. The next sign-in requires credentials. Sessions survive backend restarts while Redis is running. After 30 minutes without session activity, reload and sign in again.
 
 Compose publishes the web app on 8081, Keycloak on 18080, Redis on 16379 and PostgreSQL on 15432, all on loopback. Set `WEB_PORT` before first startup to change the web port. The demo uses public credentials and HTTP for local testing only. Keep the `demo` profile and imported realm out of deployed environments. PostgreSQL keeps memberships in a named volume across restarts.
 

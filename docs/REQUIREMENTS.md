@@ -109,6 +109,8 @@ Use deterministic model fixtures in CI, real PostgreSQL integration tests and br
 
 **Approved F002 identity design.** Use Keycloak OpenID Connect with Spring Security and a server-side session that expires after 30 idle minutes. Use a confidential Spring Boot BFF with S256 PKCE and Redis-backed Spring Session. Sign-out ends both application and Keycloak sessions. Require fresh login after expiry and fail closed on Redis outage. Bootstrap the first administrator from configuration. Store memberships and independent role grants in application PostgreSQL with Flyway and Spring Data JPA. See [F002](features/F002-identity-and-private-access.md) for identity binding and access checks.
 
+**Approved F003 team design.** Admit new analysts only. Reject active duplicates. Protect self and the bootstrap administrator from removal. Retain inactive memberships and issue a new ID on readmission. Bind sessions to the admitted ID so old sessions stay revoked.
+
 ## 5. Good to have after the first release
 
 | Capability | Introduce when |

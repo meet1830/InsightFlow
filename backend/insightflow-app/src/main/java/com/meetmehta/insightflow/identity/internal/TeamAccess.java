@@ -8,7 +8,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.*;
-import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.security.oauth2.core.oidc.user.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,12 +28,23 @@ class TeamAccess implements Access {
     if (!administrator.isBlank()) memberships.bootstrap(normalize(administrator));
   }
 
-  private static String normalize(String email) {
+  static String normalize(String email) {
     return email.strip().toLowerCase(Locale.ROOT);
   }
 
+  // Redis retains the admission ID. Roles are always checked against PostgreSQL.
+  private static final class MemberPrincipal extends DefaultOidcUser {
+    private static final long serialVersionUID = 1L;
+    private final UUID membershipId;
+
+    MemberPrincipal(OidcUser user, UUID membershipId) {
+      super(user.getAuthorities(), user.getIdToken());
+      this.membershipId = membershipId;
+    }
+  }
+
   @Transactional
-  public void admit(OidcUser user) {
+  public OidcUser admit(OidcUser user) {
     if (!Boolean.TRUE.equals(user.getEmailVerified()) || user.getEmail() == null) throw rejected();
     var member =
         memberships
@@ -46,6 +57,7 @@ class TeamAccess implements Access {
     } else if (!member.subject.equals(user.getSubject()) || !member.issuer.equals(issuer)) {
       throw rejected();
     }
+    return new MemberPrincipal(user, member.id);
   }
 
   private static OAuth2AuthenticationException rejected() {
@@ -54,10 +66,12 @@ class TeamAccess implements Access {
 
   Membership current() {
     var authentication = SecurityContextHolder.getContext().getAuthentication();
-    if (authentication == null || !(authentication.getPrincipal() instanceof OidcUser user))
-      throw new AccessDeniedException("Sign in required");
+    if (authentication == null) throw new AccessDeniedException("Sign in required");
+    if (!(authentication.getPrincipal() instanceof MemberPrincipal user)) throw new Revoked();
     return memberships
-        .findByIssuerAndSubjectAndActiveTrue(user.getIssuer().toString(), user.getSubject())
+        .findByIdAndActiveTrue(user.membershipId)
+        .filter(member -> user.getIssuer().toString().equals(member.issuer))
+        .filter(member -> user.getSubject().equals(member.subject))
         .filter(member -> member.email.equals(normalize(user.getEmail())))
         .orElseThrow(Revoked::new);
   }

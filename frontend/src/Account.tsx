@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 
+import { Team } from "./Team";
+
 const sessionChanges = new BroadcastChannel("insightflow-session");
 
 type Session = {
@@ -94,6 +96,16 @@ export function Account() {
             <input type="hidden" name="_csrf" value={session.csrfToken} />
             <Button type="submit">Sign out</Button>
           </form>
+          {session.administrator && (
+            <Team
+              key={session.email}
+              csrfToken={session.csrfToken}
+              onExpired={() => {
+                setSession(null);
+                setAttempt((n) => n + 1);
+              }}
+            />
+          )}
         </>
       )}
       {session === null && (
