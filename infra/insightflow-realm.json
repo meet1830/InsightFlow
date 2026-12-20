@@ -1,6 +1,12 @@
 {
   "realm": "insightflow",
   "enabled": true,
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
+  "verifyEmail": false,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "editUsernameAllowed": false,
   "sslRequired": "none",
   "clients": [
     {

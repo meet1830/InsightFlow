@@ -106,8 +106,7 @@ class SecurityConfig {
   private OidcUser authenticate(OidcUserRequest request, TeamAccess access) {
     var user = new DefaultOidcUser(List.of(), request.getIdToken());
     try {
-      access.admit(user);
-      return user;
+      return access.admit(user);
     } catch (DataAccessException | TransactionException unavailable) {
       throw new OAuth2AuthenticationException(new OAuth2Error("temporarily_unavailable"));
     }

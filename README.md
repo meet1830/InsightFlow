@@ -1,6 +1,6 @@
 # InsightFlow
 
-InsightFlow is a conversational analytics project for Indian e-commerce. The React client signs in through Spring Boot and Keycloak. Redis stores Spring sessions and PostgreSQL stores team membership. See the [roadmap](docs/ROADMAP.md) for the upcoming administration and analysis features.
+InsightFlow is a conversational analytics project for Indian e-commerce. The React client signs in through Spring Boot and Keycloak. Redis stores Spring sessions and PostgreSQL stores team membership. See the [roadmap](docs/ROADMAP.md) for the upcoming analysis features.
 
 ## Run the demo
 
@@ -10,19 +10,15 @@ With Docker and the Compose plugin running, start from the repository root.
 docker compose up --build
 ```
 
-If you ran the earlier F002 demo, run `docker compose down` once before starting. This recreates the Keycloak development realm with the confidential client settings and keeps PostgreSQL data.
+Open [InsightFlow](http://localhost:8081) using **localhost** so the registered redirect and session cookie match. Select **Sign in or create account**, then **Register** in Keycloak. Use a new sample address such as `visitor42@example.test`, synthetic profile details and a unique password. There is no inbox verification or password recovery in this demo. Team administrators can see the address. Successful registration grants analyst access immediately.
 
-Open [InsightFlow](http://localhost:8081) using **localhost** so the registered redirect and session cookie match. Wait for **Available**, then select **Sign in with Keycloak**. Use a separate browser profile or fresh private window for each account. All synthetic accounts use the public demo password `demo-only`.
+In a separate browser profile, sign in as `admin@example.test` with the local demo password `demo-only`. Open **Manage team**. Confirm the visitor's account ID before choosing **Make admin**. Refresh the visitor's window to see the new capability. **Remove admin access** preserves analyst access. **Remove** blocks that account, including future sign-ins. Use a disposable account for removal. See the [F003.1 checklist](docs/features/F003.1-public-registration-and-admin-promotion.md#manual-checklist).
 
-| Username | Expected result |
-| --- | --- |
-| `admin` | Manage users only |
-| `analyst` | Analyze data only |
-| `both` | Both capabilities |
-| `outside` | Denied because the email has no membership |
-| `unverified` | Denied because the email is unverified |
+The bootstrap administrator has management access only and stays hidden in team lists. On a fresh setup, the other local fixtures (`analyst`, `both`, `outside` and `unverified` at `example.test`) start as analysts on first sign-in with `demo-only`. New registrations use their chosen password.
 
-These are capability labels. Management and analysis screens arrive later. Sign out ends the app session and takes the browser through Keycloak logout. The next sign-in requires credentials. Sessions survive backend restarts while Redis is running. After 30 minutes without session activity, reload and sign in again.
+**Upgrading from F003.** Compose recreates the local Keycloak container with registration enabled. PostgreSQL retains existing bound roles and removals. Unused admissions expire. Keep the same issuer and port. The demo now stores Keycloak data in a named volume, so later restarts preserve registrations and skip reimporting an existing realm.
+
+Analysis remains a capability label until F010. Sign out ends the app session and takes the browser through Keycloak logout. The next sign-in requires credentials. Sessions survive backend restarts while Redis is running. After 30 minutes without session activity, reload and sign in again.
 
 Compose publishes the web app on 8081, Keycloak on 18080, Redis on 16379 and PostgreSQL on 15432, all on loopback. Set `WEB_PORT` before first startup to change the web port. The demo uses public credentials and HTTP for local testing only. Keep the `demo` profile and imported realm out of deployed environments. PostgreSQL keeps memberships in a named volume across restarts.
 

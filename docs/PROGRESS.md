@@ -7,18 +7,18 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 | Item | Status |
 | --- | --- |
 | Milestone | M1 · Ask and verify |
-| Completed | F001 Project foundation, F002 Identity and private access |
-| Next feature | F003 Team administration · Backlog |
+| Completed | F001 Project foundation, F002 Identity and private access, F003 Team administration, F003.1 Public registration and administrator promotion |
+| Next feature | F004 Analytics source and fixtures · Backlog |
 | Pending manual testing | None |
 | Blockers | None known |
 
-**Next action.** The developer will push and merge F002 manually. Begin the [F003 team administration discussion](ROADMAP.md#m1--ask-and-verify) when requested. Cover listing, admission by email and revocation during an existing session. Obtain design approval before coding.
+**Next action.** The developer will push and merge the team administration branch manually. When requested, discuss [F004 Analytics source and fixtures](ROADMAP.md#m1--ask-and-verify) before implementation.
 
 ## Backlog
 
 | Milestone | Features |
 | --- | --- |
-| [M1 Ask and verify](ROADMAP.md#m1--ask-and-verify) | F003, F004, F005, F006, F007, F008, F009, F010 |
+| [M1 Ask and verify](ROADMAP.md#m1--ask-and-verify) | F004, F005, F006, F007, F008, F009, F010 |
 | [M2 Explain and remember](ROADMAP.md#m2--explain-and-remember) | F011, F012, F013, F014, F015, F016 |
 | [M3 Investigate and revise](ROADMAP.md#m3--investigate-and-revise) | F017, F018, F019, F020, F021, F022 |
 | [M4 Deliver and verify](ROADMAP.md#m4--deliver-and-verify) | F023, F024, F025, F026 |
@@ -29,6 +29,8 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 
 - [F001 Project foundation](features/F001-project-foundation.md) — Manually accepted on 2026-12-15. Spring Boot and React health checks, local builds, CI configuration and Compose smoke test.
 - [F002 Identity and private access](features/F002-identity-and-private-access.md) — Accepted on 2026-12-19. Keycloak login and logout, Redis sessions and independent role checks.
+- [F003 Team administration](features/F003-team-administration.md) — Accepted on 2026-12-20. Team list, analyst admission and session revocation.
+- [F003.1 Public registration and administrator promotion](features/F003.1-public-registration-and-admin-promotion.md) — Accepted on 2026-12-20. Open signup, automatic analyst access, protected administrator role changes and persistent revocation.
 
 ## Tracker maintenance
 
