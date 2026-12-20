@@ -6,8 +6,7 @@ type Member = {
   email: string;
   administrator: boolean;
   analyst: boolean;
-  signedInBefore: boolean;
-  removable: boolean;
+  self: boolean;
 };
 
 function roles(member: Member) {
@@ -26,7 +25,6 @@ export function Team({
   onExpired: () => void;
 }) {
   const [members, setMembers] = useState<Member[]>();
-  const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -59,8 +57,7 @@ export function Team({
             typeof m.email === "string" &&
             typeof m.administrator === "boolean" &&
             typeof m.analyst === "boolean" &&
-            typeof m.signedInBefore === "boolean" &&
-            typeof m.removable === "boolean",
+            typeof m.self === "boolean",
         )
       )
         throw new Error();
@@ -73,43 +70,37 @@ export function Team({
     }
   }
 
-  async function change(member?: Member) {
+  async function change(
+    member: Member,
+    action: "promote" | "demote" | "remove",
+  ) {
+    const warnings = {
+      promote:
+        "Make this account an administrator? They will see member emails and can promote, demote or remove other users. Confirm the account ID independently.",
+      demote:
+        "Remove administrator access? Analyst access and private work will be preserved.",
+      remove:
+        "Remove this account? All access will end and signing in again will be blocked.",
+    };
     if (
-      member &&
       !window.confirm(
-        "Remove " +
-          member.email +
-          "? They will lose all access (" +
-          roles(member) +
-          ").",
+        `${warnings[action]}\n\n${member.email} · ${roles(member)}\n${member.id}`,
       )
     )
       return;
     setBusy(true);
     setError("");
     try {
+      const path = endpoint + "/" + encodeURIComponent(member.id);
       const response = await request(
-        member ? endpoint + "/" + encodeURIComponent(member.id) : endpoint,
+        action === "remove" ? path : path + "/admin",
         {
-          method: member ? "DELETE" : "POST",
-          headers: {
-            "X-CSRF-TOKEN": csrfToken,
-            "Content-Type": "application/json",
-          },
-          body: member ? undefined : JSON.stringify({ email: email.trim() }),
+          method: action === "promote" ? "PUT" : "DELETE",
+          headers: { "X-CSRF-TOKEN": csrfToken },
         },
       );
       if (!response) return;
-      if (!member && response.status === 409) {
-        setError("This email already belongs to a team member.");
-        return;
-      }
-      if (response.status === 400) {
-        setError("Enter a valid email address.");
-        return;
-      }
-      if (response.status !== (member ? 204 : 201)) throw new Error();
-      if (!member) setEmail("");
+      if (response.status !== 204) throw new Error();
       await refresh();
     } catch {
       setError(
@@ -135,27 +126,11 @@ export function Team({
           <h2 className="text-xl font-semibold">
             Team members ({members.length})
           </h2>
-          <form
-            className="flex flex-wrap items-end gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void change();
-            }}
-          >
-            <label className="grow text-sm font-medium">
-              Analyst email
-              <input
-                type="email"
-                required
-                maxLength={254}
-                value={email}
-                disabled={busy}
-                onChange={(e) => setEmail(e.target.value)}
-                className="mt-1 block w-full rounded-lg border bg-white p-2"
-              />
-            </label>
-            <Button disabled={busy}>Add analyst</Button>
-          </form>
+          <p className="text-sm text-slate-600">
+            Emails are unverified. Check the account ID before granting
+            administrator access.
+          </p>
+          {members.length === 0 && <p>No other members yet.</p>}
           <ul className="divide-y rounded-xl border bg-white px-4">
             {members.map((member) => (
               <li
@@ -165,21 +140,42 @@ export function Team({
                 <div className="min-w-0">
                   <p className="break-all font-medium">{member.email}</p>
                   <p className="text-sm text-slate-600">
-                    {roles(member)} ·{" "}
-                    {member.signedInBefore
-                      ? "Has signed in"
-                      : "Awaiting first sign-in"}
+                    {roles(member)}
+                    {member.self && " · You"}
+                  </p>
+                  <p className="break-all text-xs text-slate-500">
+                    {member.id}
                   </p>
                 </div>
-                {member.removable && (
-                  <Button
-                    disabled={busy}
-                    className="bg-red-700 hover:bg-red-800"
-                    aria-label={"Remove " + member.email}
-                    onClick={() => void change(member)}
-                  >
-                    Remove
-                  </Button>
+                {!member.self && (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      disabled={busy}
+                      aria-label={
+                        (member.administrator
+                          ? "Remove admin access for "
+                          : "Make admin ") + member.email
+                      }
+                      onClick={() =>
+                        void change(
+                          member,
+                          member.administrator ? "demote" : "promote",
+                        )
+                      }
+                    >
+                      {member.administrator
+                        ? "Remove admin access"
+                        : "Make admin"}
+                    </Button>
+                    <Button
+                      disabled={busy}
+                      className="bg-red-700 hover:bg-red-800"
+                      aria-label={"Remove " + member.email}
+                      onClick={() => void change(member, "remove")}
+                    >
+                      Remove
+                    </Button>
+                  </div>
                 )}
               </li>
             ))}

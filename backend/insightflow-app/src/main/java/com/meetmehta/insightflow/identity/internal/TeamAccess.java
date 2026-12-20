@@ -3,8 +3,6 @@ package com.meetmehta.insightflow.identity.internal;
 import com.meetmehta.insightflow.identity.api.Access;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.*;
@@ -15,20 +13,23 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class TeamAccess implements Access {
   private final Memberships memberships;
-  private final String administrator;
+  private final String issuer;
 
-  TeamAccess(Memberships memberships, @Value("${identity.administrator}") String administrator) {
+  TeamAccess(
+      Memberships memberships,
+      @Value("${identity.issuer}") String issuer,
+      @Value("${identity.administrator}") String administrator,
+      @Value("${identity.administrator-subject}") String subject) {
     this.memberships = memberships;
-    this.administrator = administrator;
+    this.issuer = issuer;
+    if (administrator.isBlank()
+        || subject.isBlank()
+        || memberships.bootstrap(normalize(administrator), issuer, subject) != 1) {
+      throw new IllegalStateException("Check the configured bootstrap administrator identity");
+    }
   }
 
-  @EventListener(ApplicationReadyEvent.class)
-  @Transactional
-  public void bootstrap() {
-    if (!administrator.isBlank()) memberships.bootstrap(normalize(administrator));
-  }
-
-  static String normalize(String email) {
+  private static String normalize(String email) {
     return email.strip().toLowerCase(Locale.ROOT);
   }
 
@@ -45,18 +46,20 @@ class TeamAccess implements Access {
 
   @Transactional
   public OidcUser admit(OidcUser user) {
-    if (!Boolean.TRUE.equals(user.getEmailVerified()) || user.getEmail() == null) throw rejected();
+    if (user.getEmail() == null
+        || user.getEmail().isBlank()
+        || user.getSubject() == null
+        || user.getSubject().isBlank()
+        || user.getIssuer() == null
+        || !issuer.equals(user.getIssuer().toString())) throw rejected();
+    String email = normalize(user.getEmail());
+    String subject = user.getSubject();
+    memberships.enroll(email, issuer, subject);
     var member =
         memberships
-            .findByEmailAndActiveTrue(normalize(user.getEmail()))
+            .findByIssuerAndSubjectAndActiveTrue(issuer, subject)
+            .filter(m -> m.email.equals(email))
             .orElseThrow(TeamAccess::rejected);
-    String issuer = user.getIssuer().toString();
-    if (member.subject == null) {
-      member.issuer = issuer;
-      member.subject = user.getSubject();
-    } else if (!member.subject.equals(user.getSubject()) || !member.issuer.equals(issuer)) {
-      throw rejected();
-    }
     return new MemberPrincipal(user, member.id);
   }
 

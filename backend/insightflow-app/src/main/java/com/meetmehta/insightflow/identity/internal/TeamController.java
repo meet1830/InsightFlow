@@ -1,8 +1,5 @@
 package com.meetmehta.insightflow.identity.internal;
 
-import com.fasterxml.jackson.annotation.JsonAnySetter;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.*;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -16,26 +13,21 @@ class TeamController {
     this.team = team;
   }
 
-  record Admission(@NotBlank @Email @Size(max = 254) String email) {
-    Admission {
-      if (email != null) email = email.strip();
-    }
-
-    @JsonAnySetter
-    void rejectExtraField(String name, Object value) {
-      throw new IllegalArgumentException("Only email is accepted");
-    }
-  }
-
   @GetMapping
   List<TeamService.Member> list() {
     return team.list();
   }
 
-  @PostMapping
-  @ResponseStatus(HttpStatus.CREATED)
-  void add(@Valid @RequestBody Admission admission) {
-    team.add(admission.email());
+  @PutMapping("/{id}/admin")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void promote(@PathVariable UUID id) {
+    team.setAdministrator(id, true);
+  }
+
+  @DeleteMapping("/{id}/admin")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void demote(@PathVariable UUID id) {
+    team.setAdministrator(id, false);
   }
 
   @DeleteMapping("/{id}")

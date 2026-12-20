@@ -16,49 +16,33 @@ class TeamService {
     this.memberships = memberships;
   }
 
-  record Member(
-      UUID id,
-      String email,
-      boolean administrator,
-      boolean analyst,
-      boolean signedInBefore,
-      boolean removable) {}
+  record Member(UUID id, String email, boolean administrator, boolean analyst, boolean self) {}
 
   @Transactional(readOnly = true)
   public List<Member> list() {
     UUID caller = access.requireAdministrator();
-    return memberships.findByActiveTrueOrderByEmail().stream()
-        .map(
-            m ->
-                new Member(
-                    m.id,
-                    m.email,
-                    m.administrator,
-                    m.analyst,
-                    m.subject != null,
-                    removable(m, caller)))
+    return memberships.findByActiveTrueAndBootstrapIsNullOrderByEmail().stream()
+        .map(m -> new Member(m.id, m.email, m.administrator, m.analyst, m.id.equals(caller)))
         .toList();
   }
 
   @Transactional
-  public void add(String email) {
-    access.requireAdministrator();
-    if (memberships.addAnalyst(TeamAccess.normalize(email)) == 0)
-      throw new ResponseStatusException(HttpStatus.CONFLICT);
+  public void setAdministrator(UUID id, boolean administrator) {
+    target(id).administrator = administrator;
   }
 
   @Transactional
   public void remove(UUID id) {
-    UUID caller = access.requireAdministrator();
-    var target =
-        memberships
-            .lockActive(id)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-    if (!removable(target, caller)) throw new ResponseStatusException(HttpStatus.CONFLICT);
-    target.active = false;
+    target(id).active = false;
   }
 
-  private boolean removable(Membership member, UUID caller) {
-    return !member.id.equals(caller) && !Boolean.TRUE.equals(member.bootstrap);
+  private Membership target(UUID id) {
+    UUID caller = access.requireAdministrator();
+    var member =
+        memberships
+            .lockVisible(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    if (caller.equals(id)) throw new ResponseStatusException(HttpStatus.CONFLICT);
+    return member;
   }
 }

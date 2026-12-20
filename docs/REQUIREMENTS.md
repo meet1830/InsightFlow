@@ -28,7 +28,8 @@ Start with one Indian e-commerce company, one relational analytics source and on
 
 ### R1 · Admit the team and keep work private
 
-- An administrator can list users, grant analyst access by email and remove users. Require verified sign-in matching the admitted email, support sign-out and check current access in application services. Removal ends access through existing sessions as well as future sign-ins.
+- Allow self-registration with any available valid email and a chosen password. Require no inbox verification or prior admission. Grant analyst access automatically at first authenticated login. Keep sign-out and current service-level access checks. Never give access to existing memberships or private work based solely on an email match.
+- Administrators can list users, grant or revoke administrator access while preserving analyst access, and remove accounts. Hide the bootstrap account from user lists and counts. Block removal and demotion of self or bootstrap. Removal ends access through existing sessions and future sign-ins for that identity.
 - Administration grants user management only. An administrator also needs the analyst role to analyze data. Analysts alone cannot list users.
 - All analysts can read every business table, column and row in the connected analytics database. No manual allowlist, state restriction or per-user filter initially. Shared glossary contributions survive their author’s removal. Only the owner may open a conversation, inspect its progress or results, download its reports or request delivery.
 
@@ -68,7 +69,7 @@ Learning means reusing confirmed organizational context. Examples include fiscal
 
 - Produce a readable report from a completed analysis with findings, supporting tables or charts, assumptions, definitions and limitations.
 - Let the owner download it or request delivery to their own email. Show delivery status and allow recovery from failure without rerunning the analysis.
-- Export the original answer even after data or definitions change. A fresh analysis uses current data and knowledge. Proposed defaults are PDF and the verified account email.
+- Export the original answer even after data or definitions change. A fresh analysis uses current data and knowledge. PDF is proposed. Resolve recipient verification in F024 because registration does not prove inbox ownership.
 
 ## 3. Agreed delivery order
 
@@ -109,7 +110,9 @@ Use deterministic model fixtures in CI, real PostgreSQL integration tests and br
 
 **Approved F002 identity design.** Use Keycloak OpenID Connect with Spring Security and a server-side session that expires after 30 idle minutes. Use a confidential Spring Boot BFF with S256 PKCE and Redis-backed Spring Session. Sign-out ends both application and Keycloak sessions. Require fresh login after expiry and fail closed on Redis outage. Bootstrap the first administrator from configuration. Store memberships and independent role grants in application PostgreSQL with Flyway and Spring Data JPA. See [F002](features/F002-identity-and-private-access.md) for identity binding and access checks.
 
-**Approved F003 team design.** Admit new analysts only. Reject active duplicates. Protect self and the bootstrap administrator from removal. Retain inactive memberships and issue a new ID on readmission. Bind sessions to the admitted ID so old sessions stay revoked.
+**F003 baseline before F003.1.** Admit new analysts only. Reject active duplicates. Protect self and the bootstrap administrator from removal. Retain inactive memberships and issue a new ID on readmission. Bind sessions to the admitted ID so old sessions stay revoked.
+
+**Approved F003.1 change.** [Open registration and admin role changes](features/F003.1-public-registration-and-admin-promotion.md) supersede the F002 verified email requirement and F003 manual enrollment across all deployments. Preserve identity binding, session revocation and independent role checks.
 
 ## 5. Good to have after the first release
 

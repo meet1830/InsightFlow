@@ -6,6 +6,7 @@ import { Team } from "./Team";
 const sessionChanges = new BroadcastChannel("insightflow-session");
 
 type Session = {
+  id: string;
   email: string;
   administrator: boolean;
   analyst: boolean;
@@ -18,7 +19,8 @@ async function currentSession(signal: AbortSignal): Promise<Session | null> {
   if (!response.ok) throw new Error("Session unavailable");
   const data = await response.json();
   if (
-    typeof data?.email !== "string" ||
+    typeof data?.id !== "string" ||
+    typeof data.email !== "string" ||
     typeof data.administrator !== "boolean" ||
     typeof data.analyst !== "boolean" ||
     typeof data.csrfToken !== "string"
@@ -79,8 +81,13 @@ export function Account() {
       )}
       {session && (
         <>
-          <p className="font-medium">{session.email}</p>
-          <div className="flex gap-2">
+          <div>
+            <p className="break-all font-medium">{session.email}</p>
+            <p className="break-all text-sm text-slate-600">
+              Account ID · {session.id}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
             {session.administrator && (
               <span className="rounded-lg bg-blue-50 px-3 py-1 text-blue-900">
                 Administrator · Manage users
@@ -98,7 +105,7 @@ export function Account() {
           </form>
           {session.administrator && (
             <Team
-              key={session.email}
+              key={session.id}
               csrfToken={session.csrfToken}
               onExpired={() => {
                 setSession(null);
@@ -115,9 +122,15 @@ export function Account() {
               Sign-in failed. Check your team access or try again.
             </p>
           )}
-          <p>Use your verified team account to continue.</p>
+          <p>
+            New here? Select Register on the Keycloak screen for instant analyst
+            access. Use a sample email and a unique password. Emails are
+            unverified and visible to team administrators.
+          </p>
           <Button asChild>
-            <a href="/oauth2/authorization/keycloak">Sign in with Keycloak</a>
+            <a href="/oauth2/authorization/keycloak">
+              Sign in or create account
+            </a>
           </Button>
         </>
       )}

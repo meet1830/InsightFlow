@@ -42,4 +42,5 @@ identity:
   issuer: ${OIDC_ISSUER}
   internal: ${identity.issuer}
   origin: ${WEB_ORIGIN}
-  administrator: ${ADMIN_EMAIL:}
+  administrator: ${ADMIN_EMAIL}
+  administrator-subject: ${ADMIN_SUBJECT}
