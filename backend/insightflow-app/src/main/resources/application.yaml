@@ -48,3 +48,8 @@ analytics:
   url: ${ANALYTICS_URL:jdbc:postgresql://localhost:15432/insightflow_analytics}
   username: analytics_reader
   password: ${ANALYTICS_PASSWORD}
+model:
+  enabled: true
+  text: gemini-3.5-flash-lite
+  embedding: gemini-embedding-2
+  timeout: 15s

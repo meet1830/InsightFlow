@@ -1,0 +1,154 @@
+package com.meetmehta.insightflow.model.internal;
+
+import com.google.genai.Client;
+import com.google.genai.errors.ApiException;
+import com.google.genai.types.HttpOptions;
+import com.google.genai.types.HttpRetryOptions;
+import com.meetmehta.insightflow.model.api.ModelGateway;
+import jakarta.validation.Validator;
+import java.io.InterruptedIOException;
+import java.time.Duration;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.ai.converter.BeanOutputConverter;
+import org.springframework.ai.google.genai.GoogleGenAiChatModel;
+import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.core.retry.RetryTemplate;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.cfg.CoercionAction;
+import tools.jackson.databind.cfg.CoercionInputShape;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.type.LogicalType;
+
+@Component
+@EnableConfigurationProperties(ModelSettings.class)
+final class GeminiGateway implements ModelGateway, AutoCloseable {
+  private static final JsonMapper JSON =
+      JsonMapper.builder()
+          .enable(
+              DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES,
+              DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+          .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
+          .withCoercionConfig(
+              LogicalType.Textual,
+              config ->
+                  config
+                      .setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
+                      .setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
+                      .setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail))
+          .build();
+  private final ModelSettings settings;
+  private final Validator validator;
+  private final Client client;
+  private final GoogleGenAiChatModel model;
+
+  @Autowired
+  GeminiGateway(
+      ModelSettings settings, Validator validator, @Value("${GEMINI_API_KEY:}") String key) {
+    this(settings, validator, key, HttpOptions.builder());
+  }
+
+  GeminiGateway(ModelSettings settings, Validator validator, String key, HttpOptions.Builder http) {
+    this.settings = settings;
+    this.validator = validator;
+    if (!settings.enabled() || key.isBlank()) {
+      client = null;
+      model = null;
+      return;
+    }
+    // Disable retries in both the SDK and Spring AI.
+    client =
+        Client.builder()
+            .apiKey(key)
+            .httpOptions(
+                http.timeout(Math.toIntExact(settings.timeout().toMillis()))
+                    .retryOptions(HttpRetryOptions.builder().attempts(1))
+                    .build())
+            .build();
+    model =
+        GoogleGenAiChatModel.builder()
+            .genAiClient(client)
+            .retryTemplate(new RetryTemplate(error -> false))
+            .options(
+                GoogleGenAiChatOptions.builder()
+                    .model(settings.text())
+                    .responseMimeType("application/json")
+                    .build())
+            .build();
+  }
+
+  @Override
+  public <T extends Record> Result<T> generate(ModelGateway.Prompt<T> prompt, String input) {
+    long start = System.nanoTime();
+    Result<T> result = invoke(prompt, input, start);
+    var data = result.metadata();
+    LoggerFactory.getLogger(GeminiGateway.class)
+        .info(
+            "model={} promptVersion={} outcome={} durationMs={} inputTokens={} outputTokens={}",
+            data.model(),
+            data.version(),
+            result instanceof Failure<?> failure ? failure.reason() : "SUCCESS",
+            data.elapsed().toMillis(),
+            data.inputTokens(),
+            data.outputTokens());
+    return result;
+  }
+
+  private <T extends Record> Result<T> invoke(
+      ModelGateway.Prompt<T> prompt, String input, long start) {
+    if (model == null) return new Failure<>(Reason.UNAVAILABLE, metadata(prompt, start, null));
+    String format = new BeanOutputConverter<>(prompt.type()).getFormat();
+    var request =
+        new org.springframework.ai.chat.prompt.Prompt(
+            new SystemMessage(prompt.instructions() + "\n" + format), new UserMessage(input));
+    org.springframework.ai.chat.model.ChatResponse response;
+    try {
+      response = model.call(request);
+    } catch (RuntimeException ex) {
+      return new Failure<>(classify(ex), metadata(prompt, start, null));
+    }
+    Usage usage = response.getMetadata().getUsage();
+    try {
+      String content = response.getResult().getOutput().getText();
+      T value = JSON.readValue(content, prompt.type());
+      if (value != null && validator.validate(value).isEmpty())
+        return new Success<>(value, metadata(prompt, start, usage));
+    } catch (RuntimeException invalid) {
+      // Parser errors can contain private response fragments.
+    }
+    return new Failure<>(Reason.INVALID_OUTPUT, metadata(prompt, start, usage));
+  }
+
+  private Metadata metadata(ModelGateway.Prompt<?> prompt, long start, Usage usage) {
+    // Spring AI maps missing Gemini usage to three zeros. Every request includes prompt tokens.
+    boolean reported =
+        usage != null && usage.getTotalTokens() != null && usage.getTotalTokens() > 0;
+    return new Metadata(
+        prompt.version(),
+        settings.text(),
+        Duration.ofNanos(System.nanoTime() - start),
+        reported ? usage.getPromptTokens() : null,
+        reported ? usage.getCompletionTokens() : null);
+  }
+
+  private Reason classify(Throwable error) {
+    for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+      if (cause instanceof ApiException api && api.code() == 429) return Reason.RATE_LIMITED;
+      if (cause instanceof InterruptedIOException
+          || cause instanceof java.util.concurrent.TimeoutException) return Reason.TIMEOUT;
+    }
+    return Reason.UNAVAILABLE;
+  }
+
+  @Override
+  public void close() {
+    if (client != null) client.close();
+  }
+}

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export GEMINI_API_KEY="" MODEL_ENABLED=false
 export COMPOSE_PROJECT_NAME="insightflow-smoke-$$"
 export WEB_PORT="${WEB_PORT:-18081}"
 export REDIS_PORT=26379 DB_PORT=25432 IDP_PORT=28080
