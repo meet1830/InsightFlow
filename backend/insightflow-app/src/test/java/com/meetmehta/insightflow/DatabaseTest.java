@@ -5,8 +5,9 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.*;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.MountableFile;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("demo")
@@ -16,15 +17,30 @@ public abstract class DatabaseTest {
   @TestConfiguration(proxyBeanMethods = false)
   static class Database {
     @Bean
-    @ServiceConnection(name = "redis")
-    GenericContainer<?> redis() {
-      return new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+    GenericContainer<?> postgres() {
+      return new GenericContainer<>("postgres:17-alpine")
+          .withEnv("POSTGRES_USER", "insightflow")
+          .withEnv("POSTGRES_PASSWORD", "test-admin")
+          .withExposedPorts(5432)
+          .withCopyFileToContainer(MountableFile.forHostPath("../../infra/analytics"), "/fixtures")
+          .withCopyFileToContainer(
+              MountableFile.forHostPath("../../infra/analytics/setup.sql"),
+              "/docker-entrypoint-initdb.d/setup.sql");
     }
 
     @Bean
-    @ServiceConnection
-    PostgreSQLContainer postgres() {
-      return new PostgreSQLContainer("postgres:17-alpine");
+    DynamicPropertyRegistrar databaseUrls(GenericContainer<?> postgres) {
+      String base = "jdbc:postgresql://" + postgres.getHost() + ":" + postgres.getMappedPort(5432);
+      return registry -> {
+        registry.add("spring.datasource.url", () -> base + "/insightflow");
+        registry.add("analytics.url", () -> base + "/insightflow_analytics");
+      };
+    }
+
+    @Bean
+    @ServiceConnection(name = "redis")
+    GenericContainer<?> redis() {
+      return new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
     }
   }
 }

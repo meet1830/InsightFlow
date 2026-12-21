@@ -1,7 +1,7 @@
 spring:
   data.redis.password: local-demo
   data.redis.port: 16379
-  datasource.password: local-demo
+  datasource.password: demo-app
   flyway.locations: classpath:db/migration,classpath:db/demo
 server.servlet.session.cookie.secure: false
 identity:
@@ -10,3 +10,4 @@ identity:
   origin: http://localhost:5173
   administrator: admin@example.test
   administrator-subject: 45169393-3a84-4ed7-b95f-c543539336b8
+analytics.password: demo-reader

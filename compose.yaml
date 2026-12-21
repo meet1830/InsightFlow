@@ -25,6 +25,16 @@ services:
       interval: 3s
       timeout: 3s
       retries: 15
+  provision:
+    image: postgres:17-alpine
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: local-demo
+    volumes:
+      - ./infra/analytics:/fixtures:ro
+    command: ["psql", "-h", "database", "-U", "insightflow", "-f", "/fixtures/setup.sql"]
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
     command: start-dev --import-realm
@@ -57,14 +67,15 @@ services:
       SPRING_DATA_REDIS_PORT: 6379
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-demo-only-client-secret}
       DB_URL: jdbc:postgresql://database:5432/insightflow
+      ANALYTICS_URL: jdbc:postgresql://database:5432/insightflow_analytics
       IDENTITY_ORIGIN: http://localhost:${WEB_PORT:-8081}
       IDENTITY_ISSUER: http://localhost:${IDP_PORT:-18080}/realms/insightflow
       IDENTITY_INTERNAL: http://keycloak:8080/realms/insightflow
     depends_on:
       redis:
         condition: service_healthy
-      database:
-        condition: service_healthy
+      provision:
+        condition: service_completed_successfully
       keycloak:
         condition: service_healthy
     build: ./backend/insightflow-app
