@@ -84,7 +84,7 @@ The four development milestones are cumulative. Section 2 defines the required b
 
 ## 4. Engineering baseline
 
-Start with one Spring Boot application organized by responsibility, one React and TypeScript client and PostgreSQL. Use Spring AI for model calls, Spring Security with an identity provider for sign-in, JDBC for analytics and transactional persistence for application records. Separate the application's write credentials from the analytics reader. A single PostgreSQL server can host both databases for local development.
+Start with one Spring Boot application organized by responsibility, one React and TypeScript client and PostgreSQL. Use Spring AI for model calls, Spring Security with an identity provider for sign-in, JDBC for analytics and transactional persistence for application records. Separate the application's write credentials from the analytics reader. For local development, [F004](features/F004-analytics-source-and-fixtures.md) uses one PostgreSQL container with separate application and analytics databases, restricted runtime roles and independent connection pools.
 
 | Area | Starting point for feature discussions |
 | --- | --- |

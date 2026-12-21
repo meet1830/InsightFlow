@@ -32,7 +32,7 @@ Try an outage in a second terminal.
 
 ## Develop locally
 
-Stop the full Compose stack first. Start just the dependencies with `docker compose up -d --wait database redis keycloak`. Use JDK 25 and Node.js 22.24.0 with npm. The Maven wrapper downloads Maven on first use. Run these commands from the root in separate terminals.
+Stop the full Compose stack first. Start just the dependencies with `docker compose up -d --wait database redis keycloak && docker compose run --rm provision`. Use JDK 25 and Node.js 22.24.0 with npm. The Maven wrapper downloads Maven on first use. Run these commands from the root in separate terminals.
 
 ```sh
 cd backend/insightflow-app
@@ -46,6 +46,26 @@ npm run dev
 ```
 
 Open [Vite](http://localhost:5173). Vite forwards the same health URL to [Actuator](http://127.0.0.1:8080/actuator/health). A healthy response contains only `{"status":"UP"}`. Stop each process with Ctrl+C and run `docker compose down` from the root.
+
+## Analytics demo
+
+Full Compose startup runs the one-shot `provision` service automatically. A successful exit is expected. It upgrades existing demo volumes in place and initializes eight synthetic tables on first use. The application and analytics databases share PostgreSQL 17. Only the provisioning job needs the database administrator. The backend uses `insightflow_app` for Flyway and JPA and `analytics_reader` for Spring JDBC.
+
+For a non-demo backend, provision these roles and databases independently. Configure `DB_URL`, `DB_PASSWORD`, `ANALYTICS_URL` and `ANALYTICS_PASSWORD`. Keep the demo credentials and setup scripts local. For local development with a custom host database port, override both JDBC URLs.
+
+Inspect the demo from the repository root with the database running.
+
+```sh
+docker compose exec database psql -U analytics_reader -d insightflow_analytics -c 'SELECT id, placed_at FROM orders ORDER BY placed_at DESC, id DESC LIMIT 5'
+```
+
+Expect IDs 14, 13, 15, 12 and 11. To **replace all eight demo tables and discard their edits**, use the following command. It preserves memberships. Avoid deleting the shared volume.
+
+```sh
+docker compose run --rm provision psql -h database -U insightflow -v rebuild=1 -f /fixtures/setup.sql
+```
+
+See the [F004 checklist](docs/features/F004-analytics-source-and-fixtures.md#manual-checklist) for access checks and reference values.
 
 ## Verify changes
 
