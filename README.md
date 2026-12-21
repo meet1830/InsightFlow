@@ -87,4 +87,6 @@ The internal [F006 gateway](docs/features/F006-model-integration.md) uses Spring
 
 See [.env.example](.env.example) for text, embedding and timeout settings. The embedding ID is reserved for future use. No API or UI invokes the gateway yet.
 
-From `backend/insightflow-app`, run `./mvnw -Dtest=GeminiGatewayTest test` for local fixtures. With the key exported, `./mvnw -Dtest=GeminiLiveIT test` makes one live request using the default text model and a synthetic T-shirt description. This consumes quota. Expect a SUCCESS log with duration and token counts when reported. Normal verification excludes the live test.
+From `backend/insightflow-app`, run `./mvnw -Dtest=GeminiGatewayTest test` for local fixtures. With the key exported, `./mvnw -Dtest=GeminiLiveIT test` makes one live request using the default text model and a synthetic T-shirt description. This consumes quota. Expect a SUCCESS log with duration and token counts when reported. Normal verification excludes live tests.
+
+[F007 SQL generation](docs/features/F007-sql-generation.md#manual-checklist) uses the current catalog and one model call to produce an unvalidated SQL candidate or clarification. Run `./mvnw -Dtest=SqlGeneratorTest test` for offline examples. The separate `./mvnw -Dtest=SqlGenerationLiveIT test` consumes one live request for a synthetic projection. Neither test executes generated SQL.

@@ -1,0 +1,152 @@
+package com.meetmehta.insightflow.generation;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import com.meetmehta.insightflow.analytics.api.SchemaDiscovery;
+import com.meetmehta.insightflow.analytics.api.SchemaDiscovery.*;
+import com.meetmehta.insightflow.generation.api.*;
+import com.meetmehta.insightflow.generation.api.SqlGenerator.*;
+import com.meetmehta.insightflow.identity.api.Access;
+import com.meetmehta.insightflow.model.api.ModelGateway.Reason;
+import com.meetmehta.insightflow.model.internal.GeminiFixture;
+import java.util.List;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.*;
+import org.springframework.security.access.AccessDeniedException;
+
+@ExtendWith(OutputCaptureExtension.class)
+class SqlGeneratorTest extends GeminiFixture {
+  private final Access access = mock(Access.class);
+  private final SchemaDiscovery discovery = mock(SchemaDiscovery.class);
+  private SqlGenerator generator;
+
+  @BeforeEach
+  void setup() {
+    generator = new SqlGenerator(access, discovery, gateway);
+    when(discovery.discover())
+        .thenReturn(
+            List.of(
+                new Table(
+                    new Name("public", "orders"),
+                    "sentinel-comment",
+                    List.of(
+                        new Column("id", "bigint", false, null),
+                        new Column("placed_at", "timestamptz", false, null)),
+                    List.of(new Key("orders_pkey", true, List.of("id"))),
+                    List.of())));
+  }
+
+  @Test
+  void returnsOrderedParametersAndStableProjection(CapturedOutput logs) {
+    reply(
+        """
+      {"type":"SQL","sql":"SELECT id, placed_at FROM public.orders ORDER BY placed_at DESC, id DESC LIMIT ?",
+       "parameters":[{"type":"INTEGER","value":5}],"assumptions":[]}
+      """,
+        true);
+    var candidate = (Candidate) generator.generate("Latest five orders");
+    assertThat(candidate.sql()).endsWith("ORDER BY placed_at DESC, id DESC LIMIT ?");
+    assertThat(candidate.parameters()).containsExactly(new Parameter(Parameter.Type.INTEGER, 5));
+    assertThat(candidate.metadata().version()).isEqualTo("sql-generation-v1");
+    assertThat(request)
+        .contains("Latest five orders", "sentinel-comment", "orders_pkey", "timestamptz");
+    var json = new tools.jackson.databind.json.JsonMapper();
+    var instructions =
+        json.readTree(request.substring(request.indexOf('{')))
+            .path("systemInstruction")
+            .path("parts")
+            .get(0)
+            .path("text")
+            .asString();
+    var schema =
+        json.readTree(
+            instructions.substring(instructions.indexOf('{'), instructions.lastIndexOf('}') + 1));
+    assertThat(schema.path("required")).isEqualTo(json.readTree("[\"type\"]"));
+    assertThat(logs.getAll()).doesNotContain("sentinel", "Latest five orders", "SELECT id");
+  }
+
+  @Test
+  void decodesFilterValuesInOrder() {
+    reply(
+        """
+      {"type":"SQL","sql":"SELECT id FROM public.orders WHERE placed_at >= ? AND id > ?",
+       "parameters":[{"type":"TIMESTAMP","value":"2026-11-01T00:00:00+05:30"},{"type":"INTEGER","value":12}],
+       "assumptions":["India time"]}
+      """,
+        true);
+    var candidate = (Candidate) generator.generate("Orders since November with id above 12");
+    assertThat(candidate.parameters())
+        .extracting(Parameter::value)
+        .containsExactly(java.time.OffsetDateTime.parse("2026-11-01T00:00:00+05:30"), 12L);
+    assertThat(candidate.assumptions()).containsExactly("India time");
+  }
+
+  @Test
+  void returnsOnlyClarification() {
+    reply(
+        """
+      {"type":"CLARIFICATION","question":"Units or distinct orders?"}
+      """,
+        true);
+    assertThat(((Clarification) generator.generate("Most ordered products")).question())
+        .isEqualTo("Units or distinct orders?");
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "{}",
+        "{\"type\":\"CLARIFICATION\",\"question\":\"?\",\"sql\":\"DELETE\"}",
+        "{\"type\":\"SQL\",\"sql\":\" \",\"parameters\":[],\"assumptions\":[]}",
+        "{\"type\":\"SQL\",\"sql\":\"x\",\"parameters\":[null],\"assumptions\":[]}",
+        "{\"type\":\"SQL\",\"sql\":\"x\",\"parameters\":[{\"type\":\"INTEGER\",\"value\":\"5\"}],\"assumptions\":[]}",
+        "{\"type\":\"SQL\",\"sql\":\"x\",\"parameters\":[{\"type\":\"DATE\",\"value\":\"2026-02-30\"}],\"assumptions\":[]}"
+      })
+  void rejectsMalformedReplies(String content) {
+    reply(content, true);
+    failsOnce(Reason.INVALID_OUTPUT);
+  }
+
+  @Test
+  void preservesRateLimit() {
+    status = 429;
+    body = "{\"error\":{\"code\":429,\"message\":\"quota\"}}";
+    failsOnce(Reason.RATE_LIMITED);
+  }
+
+  @Test
+  void preservesTimeout() {
+    delayed = true;
+    failsOnce(Reason.TIMEOUT);
+  }
+
+  private void failsOnce(Reason reason) {
+    var failure = (ModelFailure) generator.generate("Latest orders");
+    assertThat(failure.reason()).isEqualTo(reason);
+    assertThat(failure.metadata().version()).isEqualTo("sql-generation-v1");
+    assertThat(calls.get()).isOne();
+  }
+
+  @Test
+  void denialPrecedesDiscoveryAndGeneration() {
+    when(access.requireAnalyst()).thenThrow(new AccessDeniedException("Denied"));
+    assertThatThrownBy(() -> generator.generate("orders"))
+        .isInstanceOf(AccessDeniedException.class);
+    verifyNoInteractions(discovery);
+    assertThat(calls.get()).isZero();
+  }
+
+  @Test
+  void requiresQuestionAndAvailableSchema() {
+    assertThat(generator.generate(" ")).isEqualTo(InputFailure.EMPTY_QUESTION);
+    verifyNoInteractions(discovery);
+    when(discovery.discover()).thenReturn(List.of()).thenThrow(new SchemaDiscovery.Unavailable());
+    assertThat(generator.generate("orders")).isEqualTo(InputFailure.EMPTY_SCHEMA);
+    assertThat(generator.generate("orders")).isEqualTo(InputFailure.SCHEMA_UNAVAILABLE);
+    assertThat(calls.get()).isZero();
+  }
+}
