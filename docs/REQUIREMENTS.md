@@ -47,6 +47,8 @@ Start with one Indian e-commerce company, one relational analytics source and on
 - Enforce read-only access in the database and application. Reject writes, unsupported statements and unsafe operations. Apply a **30-second timeout and 10,000 returned rows per query**. Mark truncated results and never present a partial calculation as complete.
 - Show a table for arbitrary result columns and a chart when helpful. Keep empty results distinct from zero. Let the analyst inspect SQL, dates, units, filters and calculations.
 
+[F008](features/F008-sql-validation.md) uses JSqlParser, broad analytical reads and an allowlist of safe functions. Inspect every nested query and check source tables against fresh discovery. Use PostgreSQL Parse/Describe on the restricted reader for column, alias and type checks without executing generated SQL.
+
 **Execution boundary.** Treat prompts, metadata, retrieved content and model output as untrusted. Accept only a single supported read query per step, including safe read-only CTEs where supported. Resolve referenced objects against current schema. Reject unrecognized constructs before execution. Never expose an unrestricted SQL endpoint. A model review cannot grant permission. Check join cardinality, grouping, date boundaries and denominators separately from SQL validity. For correctable errors, pass sanitized feedback, revalidate the replacement and stop on repeated failure. Never repair an access denial.
 
 ### R4 · Investigate and revise
@@ -169,6 +171,6 @@ Add unseen questions, direct definitions, one-off corrections, empty periods, am
 
 ## 7. Working agreement and handoff
 
-- **Decide only when relevant.** SQL parser and supported grammar, investigation budgets beyond per-query limits, knowledge retrieval mechanism, email provider, report format and target load remain design decisions. Do not inherit DataAgent's 1,000-row limit or ten attempts. InsightFlow specifies 10,000 rows and bounded correction.
+- **Decide only when relevant.** Investigation budgets beyond per-query limits, knowledge retrieval mechanism, email provider, report format and target load remain design decisions. Do not inherit DataAgent's 1,000-row limit or ten attempts. InsightFlow specifies 10,000 rows and bounded correction.
 - **Working agreement.** The developer owns scope, architecture, stack and manual acceptance. Codex records decisions, implements approved work, verifies it and teaches the implementation. Follow AGENTS.md for permanent feature records, explicit design approval before coding, manual acceptance before Done and one local Conventional Commit per accepted feature. Push only on request.
 - **Portfolio handoff.** Maintain a clean-start README, architecture and sequence diagrams, API examples, a short demo, measured benchmarks and known limitations. Each feature needs setup, inputs, expected output, failure experiment, explanation, trade-off and interview question. Report passed, failed and skipped checks separately.
