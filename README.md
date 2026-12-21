@@ -65,7 +65,7 @@ Expect IDs 14, 13, 15, 12 and 11. To **replace all eight demo tables and discard
 docker compose run --rm provision psql -h database -U insightflow -v rebuild=1 -f /fixtures/setup.sql
 ```
 
-See the [F004 checklist](docs/features/F004-analytics-source-and-fixtures.md#manual-checklist) for access checks and reference values.
+See the [F004 checklist](docs/features/F004-analytics-source-and-fixtures.md#manual-checklist) for access checks and reference values. The [F005 walkthrough](docs/features/F005-schema-discovery.md#manual-checklist) shows how to inspect automatic schema refresh in the backend debugger.
 
 ## Verify changes
 

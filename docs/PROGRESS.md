@@ -7,19 +7,19 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 | Item | Status |
 | --- | --- |
 | Milestone | M1 · Ask and verify |
-| Completed | F001 Project foundation, F002 Identity and private access, F003 Team administration, F003.1 Public registration and administrator promotion, F004 Analytics source and fixtures |
-| Next feature | F005 Schema discovery · Backlog |
+| Completed | F001 Project foundation, F002 Identity and private access, F003 Team administration, F003.1 Public registration and administrator promotion, F004 Analytics source and fixtures, F005 Schema discovery |
+| Next feature | F006 Model integration · Backlog |
 | Pending decisions | None |
 | Pending manual testing | None |
 | Blockers | None known |
 
-**Next action.** The developer will push and merge F004 into main. When requested, discuss [F005 Schema discovery](ROADMAP.md#m1--ask-and-verify) before implementation.
+**Next action.** The developer will push and merge F005 into main. When requested, discuss F006 Model integration before implementation.
 
 ## Backlog
 
 | Milestone | Features |
 | --- | --- |
-| [M1 Ask and verify](ROADMAP.md#m1--ask-and-verify) | F005, F006, F007, F008, F009, F010 |
+| [M1 Ask and verify](ROADMAP.md#m1--ask-and-verify) | F006, F007, F008, F009, F010 |
 | [M2 Explain and remember](ROADMAP.md#m2--explain-and-remember) | F011, F012, F013, F014, F015, F016 |
 | [M3 Investigate and revise](ROADMAP.md#m3--investigate-and-revise) | F017, F018, F019, F020, F021, F022 |
 | [M4 Deliver and verify](ROADMAP.md#m4--deliver-and-verify) | F023, F024, F025, F026 |
@@ -33,6 +33,7 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 - [F003 Team administration](features/F003-team-administration.md) — Accepted on 2026-12-20. Team list, analyst admission and session revocation.
 - [F003.1 Public registration and administrator promotion](features/F003.1-public-registration-and-admin-promotion.md) — Accepted on 2026-12-20. Open signup, automatic analyst access, protected administrator role changes and persistent revocation.
 - [F004 Analytics source and fixtures](features/F004-analytics-source-and-fixtures.md) — Accepted on 2026-12-21. Isolated analytics database, read-only JDBC access and reproducible fixtures.
+- [F005 Schema discovery](features/F005-schema-discovery.md) — Accepted on 2026-12-21. Analyst-only PostgreSQL metadata snapshots refreshed on every call.
 
 ## Tracker maintenance
 
