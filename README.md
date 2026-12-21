@@ -80,3 +80,11 @@ Run from the root. Backend tests require Docker for Testcontainers. The smoke te
 Maven checks formatting, module boundaries, the Spring context and HTTP behavior. Open `backend/insightflow-app/target/site/jacoco/index.html` for coverage. Run `./mvnw spotless:apply` in the application directory to format Java. Frontend checks cover types, lint, formatting, component tests and the production build.
 
 The [CI workflow](.github/workflows/ci.yml) runs both builds in parallel before the smoke test. See the [F001 record](docs/features/F001-project-foundation.md) for design decisions and manual acceptance.
+
+## Gemini model integration
+
+The internal [F006 gateway](docs/features/F006-model-integration.md) uses Spring AI. Compose forwards `GEMINI_API_KEY` from the ignored root `.env` to the backend. For direct Java runs, export it in the process environment. Use synthetic inputs only. Live requests are enabled by default. An absent key or `MODEL_ENABLED=false` leaves startup available and returns `UNAVAILABLE` on a model request. Startup makes no Gemini request.
+
+See [.env.example](.env.example) for text, embedding and timeout settings. The embedding ID is reserved for future use. No API or UI invokes the gateway yet.
+
+From `backend/insightflow-app`, run `./mvnw -Dtest=GeminiGatewayTest test` for local fixtures. With the key exported, `./mvnw -Dtest=GeminiLiveIT test` makes one live request using the default text model and a synthetic T-shirt description. This consumes quota. Expect a SUCCESS log with duration and token counts when reported. Normal verification excludes the live test.
