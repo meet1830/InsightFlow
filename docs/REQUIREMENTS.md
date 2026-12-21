@@ -36,6 +36,7 @@ Start with one Indian e-commerce company, one relational analytics source and on
 ### R2 · Understand the data without repeated setup
 
 - Automatically discover tables, columns, types, descriptions, keys and relationships across the entire connected analytics database. Pick up additions and changes without manual registration. Keep identity, chat and report storage separate.
+- [F005](features/F005-schema-discovery.md) reads PostgreSQL catalogs on every internal discovery call through the restricted analytics reader. Keep discovery behind the analyst permission check.
 - Use the relevant schema and shared definitions in each analysis. Ordinary queries need no glossary entry. Ask when the data cannot establish a consequential relationship or meaning.
 - If the schema changes during an investigation, refresh and validate again or explain what can no longer be answered.
 
@@ -168,6 +169,6 @@ Add unseen questions, direct definitions, one-off corrections, empty periods, am
 
 ## 7. Working agreement and handoff
 
-- **Decide only when relevant.** SQL parser and supported grammar, schema refresh frequency, investigation budgets beyond per-query limits, knowledge retrieval mechanism, email provider, report format and target load remain design decisions. Do not inherit DataAgent's 1,000-row limit or ten attempts. InsightFlow specifies 10,000 rows and bounded correction.
+- **Decide only when relevant.** SQL parser and supported grammar, investigation budgets beyond per-query limits, knowledge retrieval mechanism, email provider, report format and target load remain design decisions. Do not inherit DataAgent's 1,000-row limit or ten attempts. InsightFlow specifies 10,000 rows and bounded correction.
 - **Working agreement.** The developer owns scope, architecture, stack and manual acceptance. Codex records decisions, implements approved work, verifies it and teaches the implementation. Follow AGENTS.md for permanent feature records, explicit design approval before coding, manual acceptance before Done and one local Conventional Commit per accepted feature. Push only on request.
 - **Portfolio handoff.** Maintain a clean-start README, architecture and sequence diagrams, API examples, a short demo, measured benchmarks and known limitations. Each feature needs setup, inputs, expected output, failure experiment, explanation, trade-off and interview question. Report passed, failed and skipped checks separately.
