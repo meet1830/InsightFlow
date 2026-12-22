@@ -26,7 +26,7 @@ class SqlGeneratorTest extends GeminiFixture {
 
   @BeforeEach
   void setup() {
-    generator = new SqlGenerator(access, discovery, gateway);
+    generator = new SqlGenerator(access, discovery, gateway, q -> List.of());
     when(discovery.discover())
         .thenReturn(
             List.of(
@@ -44,14 +44,14 @@ class SqlGeneratorTest extends GeminiFixture {
   void returnsOrderedParametersAndStableProjection(CapturedOutput logs) {
     reply(
         """
-      {"type":"SQL","sql":"SELECT id, placed_at FROM public.orders ORDER BY placed_at DESC, id DESC LIMIT ?",
+      {"type":"SQL","usedRefs":[],"sql":"SELECT id, placed_at FROM public.orders ORDER BY placed_at DESC, id DESC LIMIT ?",
        "parameters":[{"type":"INTEGER","value":5}],"assumptions":[]}
       """,
         true);
     var candidate = (Candidate) generator.generate("Latest five orders");
     assertThat(candidate.sql()).endsWith("ORDER BY placed_at DESC, id DESC LIMIT ?");
     assertThat(candidate.parameters()).containsExactly(new Parameter(Parameter.Type.INTEGER, 5));
-    assertThat(candidate.metadata().version()).isEqualTo("sql-generation-v1");
+    assertThat(candidate.metadata().version()).isEqualTo("sql-generation-v2");
     assertThat(request)
         .contains("Latest five orders", "sentinel-comment", "orders_pkey", "timestamptz");
     var json = new tools.jackson.databind.json.JsonMapper();
@@ -73,7 +73,7 @@ class SqlGeneratorTest extends GeminiFixture {
   void decodesFilterValuesInOrder() {
     reply(
         """
-      {"type":"SQL","sql":"SELECT id FROM public.orders WHERE placed_at >= ? AND id > ?",
+      {"type":"SQL","usedRefs":[],"sql":"SELECT id FROM public.orders WHERE placed_at >= ? AND id > ?",
        "parameters":[{"type":"TIMESTAMP","value":"2026-11-01T00:00:00+05:30"},{"type":"INTEGER","value":12}],
        "assumptions":["India time"]}
       """,
@@ -100,15 +100,33 @@ class SqlGeneratorTest extends GeminiFixture {
   @ValueSource(
       strings = {
         "{}",
+        "{\"type\":\"DEFINITION\",\"usedRefs\":[]}",
+        "{\"type\":\"DEFINITION\",\"usedRefs\":[\"d1\"],\"sql\":\"SELECT 1\"}",
+        "{\"type\":\"DEFINITION\",\"usedRefs\":[\"d1\",\"d1\"]}",
+        "{\"type\":\"SQL\",\"usedRefs\":[\"d99\"],\"sql\":\"SELECT 1\",\"parameters\":[],\"assumptions\":[]}",
         "{\"type\":\"CLARIFICATION\",\"question\":\"?\",\"sql\":\"DELETE\"}",
-        "{\"type\":\"SQL\",\"sql\":\" \",\"parameters\":[],\"assumptions\":[]}",
-        "{\"type\":\"SQL\",\"sql\":\"x\",\"parameters\":[null],\"assumptions\":[]}",
-        "{\"type\":\"SQL\",\"sql\":\"x\",\"parameters\":[{\"type\":\"INTEGER\",\"value\":\"5\"}],\"assumptions\":[]}",
-        "{\"type\":\"SQL\",\"sql\":\"x\",\"parameters\":[{\"type\":\"DATE\",\"value\":\"2026-02-30\"}],\"assumptions\":[]}"
+        "{\"type\":\"SQL\",\"usedRefs\":[],\"sql\":\" \",\"parameters\":[],\"assumptions\":[]}",
+        "{\"type\":\"SQL\",\"usedRefs\":[],\"sql\":\"x\",\"parameters\":[null],\"assumptions\":[]}",
+        "{\"type\":\"SQL\",\"usedRefs\":[],\"sql\":\"x\",\"parameters\":[{\"type\":\"INTEGER\",\"value\":\"5\"}],\"assumptions\":[]}",
+        "{\"type\":\"SQL\",\"usedRefs\":[],\"sql\":\"x\",\"parameters\":[{\"type\":\"DATE\",\"value\":\"2026-02-30\"}],\"assumptions\":[]}"
       })
   void rejectsMalformedReplies(String content) {
     reply(content, true);
     failsOnce(Reason.INVALID_OUTPUT);
+  }
+
+  @Test
+  void unavailableGlossaryStopsBeforeGeneration() {
+    generator =
+        new SqlGenerator(
+            access,
+            discovery,
+            gateway,
+            q -> {
+              throw new org.springframework.dao.DataAccessResourceFailureException("offline");
+            });
+    assertThat(generator.generate("Latest orders")).isEqualTo(InputFailure.GLOSSARY_UNAVAILABLE);
+    assertThat(calls.get()).isZero();
   }
 
   @Test
@@ -127,7 +145,7 @@ class SqlGeneratorTest extends GeminiFixture {
   private void failsOnce(Reason reason) {
     var failure = (ModelFailure) generator.generate("Latest orders");
     assertThat(failure.reason()).isEqualTo(reason);
-    assertThat(failure.metadata().version()).isEqualTo("sql-generation-v1");
+    assertThat(failure.metadata().version()).isEqualTo("sql-generation-v2");
     assertThat(calls.get()).isOne();
   }
 

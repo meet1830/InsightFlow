@@ -59,7 +59,7 @@ class SqlValidatorTest extends DatabaseTest {
   }
 
   private Outcome validate(String sql, Parameter... params) {
-    return validator.validate(new Candidate(sql, List.of(params), List.of(), null));
+    return validator.validate(new Candidate(sql, List.of(params), List.of(), List.of(), null));
   }
 
   @ParameterizedTest

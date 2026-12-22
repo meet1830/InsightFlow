@@ -1,7 +1,9 @@
 package com.meetmehta.insightflow.workspace.internal;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.meetmehta.insightflow.execution.api.QueryExecutor;
 import com.meetmehta.insightflow.generation.api.SqlGenerator;
+import com.meetmehta.insightflow.glossary.api.GlossaryLookup.Definition;
 import com.meetmehta.insightflow.identity.api.Access;
 import com.meetmehta.insightflow.validation.api.SqlValidator;
 import java.util.*;
@@ -41,16 +43,30 @@ class QuestionService {
 
   record Binding(String type, String value) {}
 
+  enum Kind {
+    TABLE,
+    DEFINITION
+  }
+
+  @JsonInclude(JsonInclude.Include.NON_NULL)
   record Answer(
       UUID id,
       String question,
+      Kind type,
+      List<Definition> definitions,
       String sql,
       List<Binding> parameters,
       List<String> assumptions,
       List<QueryExecutor.Column> columns,
       List<List<String>> rows,
-      boolean truncated)
+      Boolean truncated)
       implements Result {
+    Answer {
+      // F010 snapshots predate glossary retrieval.
+      if (type == null) type = Kind.TABLE;
+      if (definitions == null) definitions = List.of();
+    }
+
     @Override
     public String toString() {
       return "Answer[redacted]";
@@ -74,6 +90,23 @@ class QuestionService {
       checkOwner(owner);
       return new Clarification(followUp.question());
     }
+    if (generated instanceof SqlGenerator.DefinitionAnswer meaning)
+      return save(
+          owner,
+          new Answer(
+              UUID.randomUUID(),
+              question.strip(),
+              Kind.DEFINITION,
+              meaning.definitions(),
+              null,
+              null,
+              null,
+              null,
+              null,
+              null));
+    if (generated == SqlGenerator.InputFailure.GLOSSARY_UNAVAILABLE)
+      throw new Failure(
+          HttpStatus.SERVICE_UNAVAILABLE, "The shared glossary is unavailable. Try again.");
     if (generated instanceof SqlGenerator.ModelFailure)
       throw new Failure(HttpStatus.BAD_GATEWAY, "The model could not generate a query. Try again.");
     if (!(generated instanceof SqlGenerator.Candidate candidate))
@@ -107,12 +140,18 @@ class QuestionService {
         new Answer(
             UUID.randomUUID(),
             question.strip(),
+            Kind.TABLE,
+            candidate.definitions(),
             query.sql(),
             bindings,
             candidate.assumptions(),
             table.columns(),
             rows,
             table.truncated());
+    return save(owner, answer);
+  }
+
+  private Answer save(UUID owner, Answer answer) {
     String snapshot = json.writeValueAsString(answer);
     checkOwner(owner);
     // One atomic statement. Serialize with retirement without holding locks during model or SQL

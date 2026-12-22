@@ -66,6 +66,7 @@ Keep context bounded and isolated by conversation, including unanswered clarific
 ### R5 · Learn through a shared glossary
 
 - Every analyst can search, add, edit and delete terms on a dedicated screen. A term and plain-language definition are sufficient for authoring. Show who last changed it and when. [F011](features/F011-shared-glossary.md) uses stable system-generated aliases, case-insensitive literal search across both fields, unique trimmed names ignoring case and version checks on edits and deletes.
+- [F012](features/F012-definition-retrieval.md) matches complete term names, ignoring case and normalizing whitespace. Resolve model references against the request’s glossary snapshot. Return exact wording for definition questions without executing generated SQL. Include cited wording with table answers.
 - In chat, offer to save reusable corrections. Show the exact wording and any definition being replaced. Save only on confirmation. A one-off instruction stays local.
 - Use the latest shared definitions automatically on every new analysis, including follow-ups. Apply the same definitions to both sides of a comparison. No approval prompt for a changed definition.
 - **Every analysis response lists each term actually used and its definition, assumptions and limitations.** Preserve that wording with the answer. Treat shared text as business context with no authority to change execution or access rules.
@@ -175,6 +176,6 @@ Add unseen questions, direct definitions, one-off corrections, empty periods, am
 
 ## 7. Working agreement and handoff
 
-- **Decide only when relevant.** Investigation budgets beyond per-query limits, knowledge retrieval mechanism, email provider, report format and target load remain design decisions. Do not inherit DataAgent's 1,000-row limit or ten attempts. InsightFlow specifies 10,000 rows and bounded correction.
+- **Decide only when relevant.** Investigation budgets beyond per-query limits, email provider, report format and target load remain design decisions. Do not inherit DataAgent's 1,000-row limit or ten attempts. InsightFlow specifies 10,000 rows and bounded correction.
 - **Working agreement.** The developer owns scope, architecture, stack and manual acceptance. Codex records decisions, implements approved work, verifies it and teaches the implementation. Follow AGENTS.md for permanent feature records, explicit design approval before coding, manual acceptance before Done and one local Conventional Commit per accepted feature. Push only on request.
 - **Portfolio handoff.** Maintain a clean-start README, architecture and sequence diagrams, API examples, a short demo, measured benchmarks and known limitations. Each feature needs setup, inputs, expected output, failure experiment, explanation, trade-off and interview question. Report passed, failed and skipped checks separately.
