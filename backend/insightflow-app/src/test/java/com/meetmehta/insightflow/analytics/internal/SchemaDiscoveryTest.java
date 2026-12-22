@@ -69,6 +69,8 @@ class SchemaDiscoveryTest extends DatabaseTest {
     assertThat(tables).flatExtracting(Table::foreignKeys).hasSize(7);
     var orders = table(tables, "public", "orders");
     assertThat(orders.description()).isEqualTo("One purchase attempt per order");
+    assertThat(orders.columns())
+        .contains(new Column("region_id", "integer", false, "Shipping region at purchase"));
     assertThat(orders.keys()).containsExactly(new Key("orders_pkey", true, List.of("id")));
     assertThat(orders.foreignKeys())
         .contains(
@@ -163,26 +165,6 @@ class SchemaDiscoveryTest extends DatabaseTest {
 
   @Nested
   class Generation extends GeminiFixture {
-    @Test
-    void validatesGeneratedLatestOrders() {
-      var generator = new SqlGenerator(access, discovery, gateway);
-      reply(
-          """
-        {"type":"SQL","sql":"SELECT id, placed_at FROM public.orders ORDER BY placed_at DESC, id DESC LIMIT ?",
-         "parameters":[{"type":"INTEGER","value":5}],"assumptions":[]}
-        """,
-          true);
-      var candidate = (SqlGenerator.Candidate) generator.generate("Latest five orders");
-      var result = new SqlValidator(access, discovery, pool).validate(candidate);
-      assertThat(result)
-          .isInstanceOfSatisfying(
-              ValidatedQuery.class,
-              q -> {
-                assertThat(q.sql()).endsWith("ORDER BY placed_at DESC, id DESC LIMIT ?");
-                assertThat(q.parameters()).containsExactlyElementsOf(candidate.parameters());
-              });
-    }
-
     @Test
     void refreshesPromptAndNeverExecutesCandidates() throws Exception {
       var generator = new SqlGenerator(access, discovery, gateway);

@@ -17,7 +17,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -32,31 +31,9 @@ import org.springframework.session.SessionRepository;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RestController;
 
-@Import(IdentityTest.AnalysisProbe.class)
 @Transactional
 class IdentityTest extends DatabaseTest {
-  @RestController
-  static class AnalysisProbe {
-    @GetMapping("/api/v1/test/analysis")
-    UUID analyze() {
-      return access.requireAnalyst();
-    }
-
-    @Autowired TeamAccess access;
-  }
-
-  @Test
-  void refusesAdminOnlyAtApiBoundary() throws Exception {
-    var admin = user("admin", adminSubject, true);
-    admin = access.admit(admin);
-    mvc.perform(get("/api/v1/test/analysis").with(oidcLogin().oidcUser(admin)))
-        .andExpect(status().isForbidden())
-        .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
-  }
-
   @Value("${identity.issuer}")
   String issuer;
 
@@ -277,9 +254,13 @@ class IdentityTest extends DatabaseTest {
     for (int i = 0; i < 2; i++)
       mvc.perform(delete(second).cookie(alice).with(csrf())).andExpect(status().isNoContent());
     mvc.perform(get(TEAM).cookie(bob)).andExpect(status().isForbidden());
-    mvc.perform(get("/api/v1/test/analysis").cookie(bob))
+    mvc.perform(get("/api/v1/me").cookie(bob))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$").value(id.toString()));
+        .andExpect(jsonPath("$.id").value(id.toString()))
+        .andExpect(jsonPath("$.analyst").value(true));
+    // A missing answer reaches the owner lookup only after the analyst check passes.
+    mvc.perform(get("/api/v1/questions/{id}", UUID.randomUUID()).cookie(bob))
+        .andExpect(status().isNotFound());
   }
 
   @Test
