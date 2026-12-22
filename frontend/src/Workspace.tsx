@@ -3,9 +3,12 @@ import { Button } from "@/components/ui/button";
 
 const endpoint = "/api/v1/questions";
 const pageSize = 50;
-type Answer = {
-  id: string;
-  question: string;
+type Definition = { id: string; term: string; definition: string };
+type Answer = { id: string; question: string; definitions: Definition[] } & (
+  { type: "DEFINITION" } | TableResult
+);
+type TableResult = {
+  type: "TABLE";
   columns: { label: string; postgresType: string }[];
   rows: (string | null)[][];
   truncated: boolean;
@@ -16,11 +19,32 @@ type Answer = {
 
 function Results({ answer }: { answer: Answer }) {
   const [page, setPage] = useState(0);
+  const glossary = answer.definitions.length > 0 && (
+    <div className="rounded-lg bg-slate-50 p-4">
+      <h4 className="text-sm font-semibold text-slate-600">Shared glossary</h4>
+      <dl className="break-words">
+        {answer.definitions.map(({ id, term, definition }) => (
+          <div key={id} className="mt-3">
+            <dt className="font-semibold">{term}</dt>
+            <dd className="whitespace-pre-wrap">{definition}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+  if (answer.type === "DEFINITION")
+    return (
+      <section className="space-y-4 border-t border-slate-200 pt-5">
+        <h3 className="break-words font-semibold">{answer.question}</h3>
+        {glossary}
+      </section>
+    );
   const start = page * pageSize;
   const count = answer.rows.length;
   return (
     <section className="space-y-4 border-t border-slate-200 pt-5">
       <h3 className="break-words font-semibold">{answer.question}</h3>
+      {glossary}
       {answer.truncated && (
         <p className="rounded-lg bg-amber-50 p-3 text-amber-900">
           Partial results · Only the first 10,000 rows are shown. Totals from
@@ -192,12 +216,22 @@ export function Workspace({
       if (
         typeof data.id !== "string" ||
         typeof data.question !== "string" ||
-        typeof data.sql !== "string" ||
-        !Array.isArray(data.columns) ||
-        !Array.isArray(data.rows) ||
-        !Array.isArray(data.parameters) ||
-        !Array.isArray(data.assumptions) ||
-        typeof data.truncated !== "boolean"
+        !Array.isArray(data.definitions) ||
+        !data.definitions.every(
+          (entry: Definition) =>
+            typeof entry?.id === "string" &&
+            typeof entry.term === "string" &&
+            typeof entry.definition === "string",
+        ) ||
+        (data.type === "DEFINITION"
+          ? data.definitions.length === 0
+          : data.type !== "TABLE" ||
+            typeof data.sql !== "string" ||
+            !Array.isArray(data.columns) ||
+            !Array.isArray(data.rows) ||
+            !Array.isArray(data.parameters) ||
+            !Array.isArray(data.assumptions) ||
+            typeof data.truncated !== "boolean")
       )
         throw new Error();
       setAnswer(data);

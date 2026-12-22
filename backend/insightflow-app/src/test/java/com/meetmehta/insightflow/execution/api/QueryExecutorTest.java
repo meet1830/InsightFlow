@@ -86,7 +86,7 @@ class QueryExecutorTest extends DatabaseTest {
   private ValidatedQuery validate(String sql, Integer... values) {
     var parameters =
         Arrays.stream(values).map(i -> new Parameter(Parameter.Type.INTEGER, i)).toList();
-    var result = validator.validate(new Candidate(sql, parameters, List.of(), null));
+    var result = validator.validate(new Candidate(sql, parameters, List.of(), List.of(), null));
     assertThat(result).isInstanceOf(ValidatedQuery.class);
     return (ValidatedQuery) result;
   }

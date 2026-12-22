@@ -33,7 +33,8 @@ class SqlGenerationLiveIT {
                 settings,
                 factory.getValidator(),
                 System.getenv().getOrDefault("GEMINI_API_KEY", ""))) {
-      var generator = new SqlGenerator(mock(Access.class), () -> List.of(table), gateway);
+      var generator =
+          new SqlGenerator(mock(Access.class), () -> List.of(table), gateway, q -> List.of());
       var outcome = generator.generate("Show the sales channel for each order");
       assertThat(outcome instanceof SqlGenerator.Candidate).isTrue();
       var candidate = (SqlGenerator.Candidate) outcome;

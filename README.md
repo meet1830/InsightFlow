@@ -18,7 +18,7 @@ The bootstrap administrator has management access only and stays hidden in team 
 
 **Upgrading from F003.** Compose recreates the local Keycloak container with registration enabled. PostgreSQL retains existing bound roles and removals. Unused admissions expire. Keep the same issuer and port. The demo now stores Keycloak data in a named volume, so later restarts preserve registrations and skip reimporting an existing realm.
 
-Select **Shared glossary** to search and maintain definitions. All analysts can edit or delete any entry. Use synthetic examples only. See the [two-analyst walkthrough](docs/features/F011-shared-glossary.md#manual-checklist). Automatic use of definitions in questions follows in F012.
+Select **Shared glossary** to search and maintain definitions. All analysts can edit or delete any entry. Use synthetic examples only. See the [two-analyst walkthrough](docs/features/F011-shared-glossary.md#manual-checklist). Include the complete term name in your question. Try the [definition retrieval walkthrough](docs/features/F012-definition-retrieval.md#manual-checklist).
 
 Sign out ends the app session and takes the browser through Keycloak logout. The next sign-in requires credentials. Sessions survive backend restarts while Redis is running. After 30 minutes without session activity, reload and sign in again.
 
@@ -87,11 +87,11 @@ The [CI workflow](.github/workflows/ci.yml) runs both builds in parallel before 
 
 The internal [F006 gateway](docs/features/F006-model-integration.md) uses Spring AI. Compose forwards `GEMINI_API_KEY` from the ignored root `.env` to the backend. For direct Java runs, export it in the process environment. Use synthetic inputs only. Live requests are enabled by default. An absent key or `MODEL_ENABLED=false` leaves startup available and returns `UNAVAILABLE` on a model request. Startup makes no Gemini request.
 
-See [.env.example](.env.example) for text, embedding and timeout settings. The embedding ID is reserved for future use. No API or UI invokes the gateway yet.
+See [.env.example](.env.example) for text, embedding and timeout settings. The embedding ID is reserved for future use. The question workspace uses the text model.
 
 From `backend/insightflow-app`, run `./mvnw -Dtest=GeminiGatewayTest test` for local fixtures. With the key exported, `./mvnw -Dtest=GeminiLiveIT test` makes one live request using the default text model and a synthetic T-shirt description. This consumes quota. Expect a SUCCESS log with duration and token counts when reported. Normal verification excludes live tests.
 
-[F007 SQL generation](docs/features/F007-sql-generation.md#manual-checklist) uses the current catalog and one model call to produce an unvalidated SQL candidate or clarification. Run `./mvnw -Dtest=SqlGeneratorTest test` for offline examples. The separate `./mvnw -Dtest=SqlGenerationLiveIT test` consumes one live request for a synthetic projection. Neither test executes generated SQL.
+[F007 SQL generation](docs/features/F007-sql-generation.md#manual-checklist) uses the current catalog and one model call to produce an unvalidated SQL candidate, definition references or a clarification. Run `./mvnw -Dtest=SqlGeneratorTest test` for offline examples. The separate `./mvnw -Dtest=SqlGenerationLiveIT test` consumes one live request for a synthetic projection. Neither test executes generated SQL.
 
 [F008 SQL validation](docs/features/F008-sql-validation.md#manual-checklist) checks a candidate against fresh analytics metadata, then uses PostgreSQL Parse/Describe to validate names and types without executing the query. Run `./mvnw -Dtest=SqlValidatorTest,SqlGeneratorTest,SchemaDiscoveryTest test` with Docker running. The tests use offline model fixtures.
 
@@ -99,6 +99,6 @@ From `backend/insightflow-app`, run `./mvnw -Dtest=GeminiGatewayTest test` for l
 
 ## Ask a question
 
-Set `GEMINI_API_KEY` in the ignored root `.env` before starting Compose. Sign in as an analyst and ask “Show the latest five order IDs ordered by placement time and then ID, both descending.” Expect 14, 13, 15, 12, 11 on the original fixtures. Expand **SQL, dates and filters** to inspect the statement and its bound values. Only use synthetic questions and data. Live requests send the question and schema metadata to Gemini and consume quota.
+Set `GEMINI_API_KEY` in the ignored root `.env` before starting Compose. Sign in as an analyst and ask “Show the latest five order IDs ordered by placement time and then ID, both descending.” Expect 14, 13, 15, 12, 11 on the original fixtures. Expand **SQL, dates and filters** to inspect the statement and its bound values. Only use synthetic questions and data. Live requests send the question, schema metadata and matched glossary names and definitions to Gemini and consume quota.
 
 Bookmark the result URL to reopen it while signed in as the same analyst. The next successful question replaces it. See the [F010 manual checklist](docs/features/F010-question-workspace.md#manual-checklist) for access checks and offline alternatives.

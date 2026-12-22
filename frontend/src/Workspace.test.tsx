@@ -16,6 +16,8 @@ afterEach(() => {
   history.replaceState(null, "", "/");
 });
 const answer = {
+  type: "TABLE",
+  definitions: [],
   id: "saved",
   question: "Latest orders",
   columns: ["numeric", "text", "text", "int4"].map((postgresType) => ({
@@ -154,3 +156,28 @@ it("hides foreign answers and never restores a late response after session loss"
   expect(screen.queryByRole("table")).toBeNull();
   expect(location.search).toBe("");
 });
+
+it.each(["TABLE", "DEFINITION"])(
+  "shows exact glossary text for %s answers",
+  async (type) => {
+    const { fetch } = open();
+    const definition = "<b>Net</b> after refunds";
+    fetch.mockResolvedValueOnce(
+      Response.json({
+        ...(type === "TABLE"
+          ? answer
+          : { id: "meaning", question: "Define revenue" }),
+        type,
+        definitions: [{ id: "term", term: "Revenue", definition }],
+      }),
+    );
+    ask();
+    expect(await screen.findByText("Shared glossary")).toBeVisible();
+    expect(screen.getByText("Revenue")).toBeVisible();
+    expect(screen.getByText(definition)).toBeVisible();
+    expect(Boolean(screen.queryByRole("table"))).toBe(type === "TABLE");
+    expect(Boolean(screen.queryByText("SQL, dates and filters"))).toBe(
+      type === "TABLE",
+    );
+  },
+);
