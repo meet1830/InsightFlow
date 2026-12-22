@@ -6,6 +6,7 @@ import com.meetmehta.insightflow.generation.api.SqlGenerator;
 import com.meetmehta.insightflow.glossary.api.GlossaryLookup.Definition;
 import com.meetmehta.insightflow.identity.api.Access;
 import com.meetmehta.insightflow.validation.api.SqlValidator;
+import java.time.Instant;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -159,11 +160,12 @@ class QuestionService {
     int saved =
         db.update(
             """
- INSERT INTO current_answer (owner_id, answer_id, snapshot)
- SELECT id, ?, CAST(? AS json) FROM membership WHERE id = ? AND active AND analyst FOR UPDATE
- ON CONFLICT (owner_id) DO UPDATE SET answer_id = excluded.answer_id, snapshot = excluded.snapshot
+ INSERT INTO answer_history (owner_id, answer_id, question, answer_type, snapshot)
+ SELECT id, ?, ?, ?, CAST(? AS json) FROM membership WHERE id = ? AND active AND analyst FOR UPDATE
  """,
             answer.id(),
+            answer.question(),
+            answer.type().name(),
             snapshot,
             owner);
     if (saved != 1) throw new AccessDeniedException("Access expired");
@@ -174,12 +176,50 @@ class QuestionService {
     if (!owner.equals(access.requireAnalyst())) throw new AccessDeniedException("Access expired");
   }
 
+  record Summary(UUID id, String question, Kind type, Instant savedAt) {}
+
+  record History(List<Summary> items, UUID nextCursor) {}
+
+  private static final int PAGE_SIZE = 20;
+
+  History history(UUID cursor) {
+    UUID owner = access.requireAnalyst();
+    // A foreign or unknown cursor resolves to NULL and yields an empty page.
+    var items =
+        db.query(
+            """
+        SELECT answer_id, question, answer_type, saved_at
+        FROM answer_history
+        WHERE owner_id = ? AND position_id < CASE WHEN CAST(? AS uuid) IS NULL
+            THEN ?
+            ELSE (SELECT position_id FROM answer_history WHERE owner_id = ? AND answer_id = ?)
+        END
+        ORDER BY position_id DESC LIMIT ?
+        """,
+            (rs, n) -> {
+              var time = rs.getTimestamp("saved_at");
+              return new Summary(
+                  rs.getObject("answer_id", UUID.class),
+                  rs.getString("question"),
+                  Kind.valueOf(rs.getString("answer_type")),
+                  time == null ? null : time.toInstant());
+            },
+            owner,
+            cursor,
+            Long.MAX_VALUE,
+            owner,
+            cursor,
+            PAGE_SIZE + 1);
+    if (items.size() <= PAGE_SIZE) return new History(items, null);
+    return new History(items.subList(0, PAGE_SIZE), items.get(PAGE_SIZE - 1).id());
+  }
+
   Answer read(UUID id) {
     UUID owner = access.requireAnalyst();
     return db
         .query(
             """
- SELECT snapshot FROM current_answer WHERE owner_id = ? AND answer_id = ?
+ SELECT snapshot FROM answer_history WHERE owner_id = ? AND answer_id = ?
  """,
             (rs, n) -> json.readValue(rs.getString(1), Answer.class),
             owner,

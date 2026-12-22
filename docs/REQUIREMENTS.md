@@ -33,6 +33,8 @@ Start with one Indian e-commerce company, one relational analytics source and on
 - Administration grants user management only. An administrator also needs the analyst role to analyze data. Analysts alone cannot list users.
 - All analysts can read every business table, column and row in the connected analytics database. No manual allowlist, state restriction or per-user filter initially. Shared glossary contributions survive their author’s removal. Only the owner may open a conversation, inspect its progress or results, download its reports or request delivery.
 
+**Retention decision · 2026-12-22.** Preserve application database records indefinitely. Use logical removal for user-facing deletes. Account removal revokes access and retains every successful answer under its original membership. Never transfer ownership or expose retired history to administrators. Measure storage growth over time. F013 addresses answer storage. F011 still physically deletes glossary entries and needs a separate change to hide removed terms from browsing and retrieval while retaining their records.
+
 ### R2 · Understand the data without repeated setup
 
 - Automatically discover tables, columns, types, descriptions, keys and relationships across the entire connected analytics database. Pick up additions and changes without manual registration. Keep identity, chat and report storage separate.
@@ -51,7 +53,7 @@ Start with one Indian e-commerce company, one relational analytics source and on
 
 [F009](features/F009-bounded-execution.md) rechecks analyst access and executes only F008 validated queries. Apply the 30-second limit to the PostgreSQL statement. Read at most one extra row to detect truncation and return an immutable typed table with ordered columns. Discard partial results on failure.
 
-[F010](features/F010-question-workspace.md) connects one synchronous question to an inspectable table, executed SQL, typed bindings and model assumptions. Keep one current answer per analyst in application PostgreSQL. Only its active analyst owner can reopen it by ID. A successful replacement invalidates the old ID. Removal deletes the snapshot. Clarifications and failures preserve the prior answer. Full private history follows in F013.
+[F010](features/F010-question-workspace.md) connects one synchronous question to an inspectable table, executed SQL, typed bindings and model assumptions. [F013](features/F013-private-history.md) preserves every successful table and definition answer in application PostgreSQL. Only the active analyst owner may reopen it. Clarifications and failures leave saved answers unchanged.
 
 **Execution boundary.** Treat prompts, metadata, retrieved content and model output as untrusted. Accept only a single supported read query per step, including safe read-only CTEs where supported. Resolve referenced objects against current schema. Reject unrecognized constructs before execution. Never expose an unrestricted SQL endpoint. A model review cannot grant permission. Check join cardinality, grouping, date boundaries and denominators separately from SQL validity. For correctable errors, pass sanitized feedback, revalidate the replacement and stop on repeated failure. Never repair an access denial.
 

@@ -1,6 +1,6 @@
 # InsightFlow
 
-InsightFlow is a conversational analytics project for Indian e-commerce. The React client signs in through Spring Boot and Keycloak. Redis stores Spring sessions and PostgreSQL stores team membership, shared definitions and each analyst's current answer. See the [roadmap](docs/ROADMAP.md) for the upcoming analysis features.
+InsightFlow is a conversational analytics project for Indian e-commerce. The React client signs in through Spring Boot and Keycloak. Redis stores Spring sessions and PostgreSQL stores team membership, shared definitions and each analyst's private answer history. See the [roadmap](docs/ROADMAP.md) for the upcoming analysis features.
 
 ## Run the demo
 
@@ -101,4 +101,4 @@ From `backend/insightflow-app`, run `./mvnw -Dtest=GeminiGatewayTest test` for l
 
 Set `GEMINI_API_KEY` in the ignored root `.env` before starting Compose. Sign in as an analyst and ask “Show the latest five order IDs ordered by placement time and then ID, both descending.” Expect 14, 13, 15, 12, 11 on the original fixtures. Expand **SQL, dates and filters** to inspect the statement and its bound values. Only use synthetic questions and data. Live requests send the question, schema metadata and matched glossary names and definitions to Gemini and consume quota.
 
-Bookmark the result URL to reopen it while signed in as the same analyst. The next successful question replaces it. See the [F010 manual checklist](docs/features/F010-question-workspace.md#manual-checklist) for access checks and offline alternatives.
+Open **Private history** or bookmark the result URL to revisit an answer as the same analyst. Each successful question saves a separate snapshot indefinitely. Removing an account revokes access and retains the snapshots. See the [F013 manual checklist](docs/features/F013-private-history.md#manual-checklist) for access checks and offline alternatives.

@@ -22,6 +22,11 @@ class QuestionController {
     return service.ask(body.path("question").asString());
   }
 
+  @GetMapping
+  QuestionService.History history(@RequestParam(required = false) UUID cursor) {
+    return service.history(cursor);
+  }
+
   @GetMapping("/{id}")
   QuestionService.Answer read(@PathVariable UUID id) {
     return service.read(id);

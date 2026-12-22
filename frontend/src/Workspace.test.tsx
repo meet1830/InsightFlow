@@ -181,3 +181,66 @@ it.each(["TABLE", "DEFINITION"])(
     );
   },
 );
+
+it("pages private history, retries without losing evidence and refreshes after success", async () => {
+  const { fetch } = open();
+  const toggle = screen.getByRole("button", { name: "Private history" });
+  const summary = {
+    id: "saved",
+    question: "Latest orders",
+    type: "TABLE",
+    savedAt: null,
+  };
+  fetch
+    .mockResolvedValueOnce(
+      Response.json({ items: [summary], nextCursor: "saved" }),
+    )
+    .mockResolvedValueOnce(Response.json(answer))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(
+      Response.json({
+        items: [
+          {
+            ...summary,
+            id: "older",
+            type: "DEFINITION",
+            question: "Define revenue",
+          },
+        ],
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ ...answer, id: "new" }))
+    .mockResolvedValueOnce(
+      Response.json({
+        items: [{ ...summary, id: "new", question: "New answer" }],
+      }),
+    );
+  fireEvent.click(toggle);
+  fireEvent.click(await screen.findByText(/Time unavailable/));
+  expect(await screen.findByRole("table")).toBeVisible();
+  expect(location.search).toBe("?answer=saved");
+  fireEvent.click(screen.getByText("Load older"));
+  fireEvent.click(await screen.findByText("Retry"));
+  expect(await screen.findByText("Define revenue")).toBeVisible();
+  expect(fetch).toHaveBeenLastCalledWith(
+    "/api/v1/questions?cursor=saved",
+    expect.objectContaining({ cache: "no-store" }),
+  );
+  expect(screen.getByRole("table")).toBeVisible();
+  ask();
+  expect(await screen.findByText("New answer")).toBeVisible();
+  expect(screen.queryByText("Define revenue")).toBeNull();
+});
+
+it("distinguishes empty history and expired access", async () => {
+  const { fetch, expire } = open();
+  fetch
+    .mockResolvedValueOnce(Response.json({ items: [] }))
+    .mockResolvedValueOnce(new Response(null, { status: 403 }));
+  const toggle = screen.getByText("Private history");
+  fireEvent.click(toggle);
+  expect(await screen.findByText("No saved answers yet.")).toBeVisible();
+  fireEvent.click(toggle);
+  await act(async () => fireEvent.click(toggle));
+  expect(expire).toHaveBeenCalledOnce();
+});

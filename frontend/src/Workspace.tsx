@@ -1,3 +1,4 @@
+import { AnswerHistory } from "./AnswerHistory";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -152,6 +153,8 @@ export function Workspace({
   csrfToken: string;
   onExpired: () => void;
 }) {
+  const [showHistory, setShowHistory] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<Answer>();
   const [pending, setPending] = useState(false);
@@ -234,6 +237,7 @@ export function Workspace({
             typeof data.truncated !== "boolean")
       )
         throw new Error();
+      if (options.method === "POST") setRevision((value) => value + 1);
       setAnswer(data);
       setQuestion(data.question);
       history.replaceState(null, "", "/?answer=" + encodeURIComponent(data.id));
@@ -249,6 +253,35 @@ export function Workspace({
 
   return (
     <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+      <Button
+        aria-expanded={showHistory}
+        onClick={() => setShowHistory(!showHistory)}
+      >
+        Private history
+      </Button>
+      {showHistory && (
+        <AnswerHistory
+          key={revision}
+          disabled={pending}
+          onExpired={onExpired}
+          onOpen={(id) => {
+            if (active.current) return;
+            const controller = new AbortController();
+            active.current = controller;
+            history.replaceState(
+              null,
+              "",
+              "/?answer=" + encodeURIComponent(id),
+            );
+            void request(
+              controller,
+              endpoint + "/" + encodeURIComponent(id),
+              {},
+              onExpired,
+            );
+          }}
+        />
+      )}
       <form
         className="space-y-3"
         onSubmit={(event) => {
@@ -286,8 +319,8 @@ export function Workspace({
         />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-slate-600">
-            Use synthetic data only. A successful answer replaces your previous
-            one.
+            Use synthetic data only. Successful answers are saved in your
+            private history.
           </p>
           <Button disabled={pending || !question.trim()}>Ask</Button>
         </div>
