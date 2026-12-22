@@ -25,7 +25,7 @@ class QuestionApiTest extends DatabaseTest {
   static final String PATH = "/api/v1/questions";
   static final String LATEST =
       """
- {"type":"SQL","sql":"SELECT id FROM public.orders ORDER BY placed_at DESC, id DESC LIMIT ?",
+ {"type":"SQL","sql":"SELECT id, placed_at FROM public.orders ORDER BY placed_at DESC, id DESC LIMIT ?",
  "parameters":[{"type":"INTEGER","value":5}],"assumptions":["Placement time"]}
  """;
   @Autowired TeamAccess access;
@@ -93,8 +93,13 @@ class QuestionApiTest extends DatabaseTest {
             .andExpect(
                 jsonPath(
                     "$.rows[*][0]", org.hamcrest.Matchers.contains("14", "13", "15", "12", "11")))
+            .andExpect(jsonPath("$.parameters.length()").value(1))
+            .andExpect(jsonPath("$.parameters[0].type").value("INTEGER"))
             .andExpect(jsonPath("$.parameters[0].value").value("5"))
-            .andExpect(jsonPath("$.sql").value(org.hamcrest.Matchers.endsWith("LIMIT ?")))
+            .andExpect(
+                jsonPath("$.sql")
+                    .value(
+                        org.hamcrest.Matchers.endsWith("ORDER BY placed_at DESC, id DESC LIMIT ?")))
             .andReturn()
             .getResponse()
             .getContentAsString();
@@ -124,7 +129,8 @@ class QuestionApiTest extends DatabaseTest {
                 .with(csrf())
                 .contentType("application/json")
                 .content("{\"question\":\"sample\"}"))
-        .andExpect(status().isForbidden());
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
     for (String body :
         List.of("{\"question\":\" \"}", "{\"question\":\"sample\",\"sql\":\"SELECT 1\"}"))
       mvc.perform(post(PATH).with(owner).with(csrf()).contentType("application/json").content(body))

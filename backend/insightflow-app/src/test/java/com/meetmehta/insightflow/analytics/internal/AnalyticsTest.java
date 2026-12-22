@@ -37,25 +37,6 @@ class AnalyticsTest extends DatabaseTest {
   }
 
   @Test
-  void readerSeesRelationshipsAndDescriptions() {
-    assertThat(
-            reader.queryForObject(
-                """
-      SELECT count(*) FROM pg_constraint WHERE connamespace='public'::regnamespace AND contype='f'
-      """,
-                Integer.class))
-        .isEqualTo(7);
-    assertThat(
-            reader.queryForObject(
-                """
-      SELECT col_description('orders'::regclass, attnum) FROM pg_attribute
-      WHERE attrelid = 'orders'::regclass AND attname = 'region_id'
-      """,
-                String.class))
-        .isEqualTo("Shipping region at purchase");
-  }
-
-  @Test
   void monthlyNetUsesOrderMonthAndAggregatesEachPaymentAndRefundOnlyOnce() {
     var totals =
         reader.queryForList(

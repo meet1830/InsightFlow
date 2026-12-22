@@ -17,6 +17,8 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 
 **CI maintenance · 2026-12-22.** On `fix/postgres-test-readiness`, the shared PostgreSQL test container waits up to 60 seconds for a successful TCP query before Flyway starts. Local `./mvnw -B -ntp verify` passed 161 tests. Two fresh `./mvnw -o -B -ntp -Dtest=IdentityTest test` runs each passed 16 tests. A disposable startup experiment tolerated a three-second initialization delay and rejected a failing SQL script. GitHub Actions verification is pending.
 
+**Test cleanup · 2026-12-22.** Consolidated three tests into the real question API, session and schema discovery checks. Removed the temporary analysis controller. Local `./mvnw -o -B -ntp spotless:apply clean verify` passed all 158 tests with zero skips. The full suite started two PostgreSQL and two Redis containers, down from three of each in the preceding local run.
+
 ## Backlog
 
 | Milestone | Features |
