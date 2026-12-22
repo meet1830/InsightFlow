@@ -1,6 +1,7 @@
 package com.meetmehta.insightflow.workspace.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.meetmehta.insightflow.execution.api.QueryExecutor;
 import com.meetmehta.insightflow.generation.api.SqlGenerator;
 import com.meetmehta.insightflow.glossary.api.GlossaryLookup.Definition;
@@ -8,14 +9,17 @@ import com.meetmehta.insightflow.identity.api.Access;
 import com.meetmehta.insightflow.validation.api.SqlValidator;
 import java.time.Instant;
 import java.util.*;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
 class QuestionService {
+  private final TransactionTemplate transactions;
   private final Access access;
   private final SqlGenerator generator;
   private final SqlValidator validator;
@@ -24,12 +28,14 @@ class QuestionService {
   private final ObjectMapper json;
 
   QuestionService(
+      TransactionTemplate transactions,
       Access access,
       SqlGenerator generator,
       SqlValidator validator,
       QueryExecutor executor,
       JdbcTemplate db,
       ObjectMapper json) {
+    this.transactions = transactions;
     this.access = access;
     this.generator = generator;
     this.validator = validator;
@@ -38,15 +44,23 @@ class QuestionService {
     this.json = json;
   }
 
-  sealed interface Result permits Answer, Clarification {}
+  sealed interface Result permits Answer, Notice {}
 
-  record Clarification(String clarification) implements Result {}
+  record Notice(UUID id, String question, Kind type, String clarification, String detail)
+      implements Result {}
+
+  record Version(int version, int latestVersion, @JsonUnwrapped Result result) {}
+
+  private record Attempt(UUID id, int version, String question) {}
 
   record Binding(String type, String value) {}
 
   enum Kind {
     TABLE,
-    DEFINITION
+    DEFINITION,
+    CLARIFICATION,
+    FAILED,
+    UNCONFIRMED
   }
 
   @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -76,6 +90,8 @@ class QuestionService {
 
   static final class Failure extends RuntimeException {
     final HttpStatus status;
+    UUID conversationId;
+    int version;
 
     Failure(HttpStatus status, String message) {
       super(message);
@@ -83,28 +99,111 @@ class QuestionService {
     }
   }
 
-  Result ask(String question) {
+  Version ask(String question) {
+    return submit(null, 0, question);
+  }
+
+  Version submit(UUID id, int expected, String question) {
     UUID owner = access.requireAnalyst();
-    if (question.isBlank()) throw new Failure(HttpStatus.BAD_REQUEST, "Enter a question.");
+    if (question != null && question.isBlank())
+      throw new Failure(HttpStatus.BAD_REQUEST, "Enter a question.");
+    Attempt attempt;
+    try {
+      // Commit the question before calling any external dependency.
+      attempt = transactions.execute(tx -> begin(owner, id, expected, question));
+    } catch (DataAccessException e) {
+      throw new Failure(
+          HttpStatus.SERVICE_UNAVAILABLE, "Could not save the question. No analysis was started.");
+    }
+    Result result;
+    try {
+      result = calculate(attempt.id(), attempt.question());
+    } catch (Failure error) {
+      finish(owner, attempt, Kind.FAILED, null, error.getMessage());
+      error.conversationId = attempt.id();
+      error.version = attempt.version();
+      throw error;
+    } catch (RuntimeException error) {
+      if (error instanceof AccessDeniedException) throw error;
+      var failure =
+          new Failure(HttpStatus.INTERNAL_SERVER_ERROR, "Analysis could not be completed.");
+      finish(owner, attempt, Kind.FAILED, null, failure.getMessage());
+      failure.conversationId = attempt.id();
+      failure.version = attempt.version();
+      throw failure;
+    }
+    if (result instanceof Answer answer)
+      finish(owner, attempt, answer.type(), json.writeValueAsString(answer), null);
+    else finish(owner, attempt, Kind.CLARIFICATION, null, ((Notice) result).clarification());
+    return new Version(attempt.version(), attempt.version(), result);
+  }
+
+  private Attempt begin(UUID owner, UUID id, int expected, String question) {
+    if (db.queryForList(
+            "SELECT id FROM membership WHERE id=? AND active AND analyst FOR UPDATE",
+            UUID.class,
+            owner)
+        .isEmpty()) throw new AccessDeniedException("Access expired");
+    if (id == null) {
+      id = UUID.randomUUID();
+      db.update("INSERT INTO conversation (id,owner_id,latest_version) VALUES (?,?,1)", id, owner);
+    } else {
+      var current =
+          db
+              .query(
+                  """
+          SELECT c.id, h.version, h.question FROM conversation c JOIN answer_history h
+          ON h.conversation_id=c.id AND h.version=c.latest_version
+          WHERE c.id=? AND c.owner_id=?
+          """,
+                  (rs, n) ->
+                      new Attempt(rs.getObject(1, UUID.class), rs.getInt(2), rs.getString(3)),
+                  id,
+                  owner)
+              .stream()
+              .findFirst()
+              .orElseThrow(QuestionService::missing);
+      if (current.version() != expected)
+        throw new Failure(
+            HttpStatus.CONFLICT,
+            "This conversation changed. Reopen it before retrying or editing.");
+      if (question == null) question = current.question();
+      db.update(
+          "UPDATE conversation SET latest_version=latest_version+1 WHERE id=? AND owner_id=?",
+          id,
+          owner);
+    }
+    var attempt = new Attempt(id, expected + 1, question.strip());
+    db.update(
+        """
+        INSERT INTO answer_history (owner_id,answer_id,conversation_id,version,question,answer_type)
+        VALUES (?,?,?,?,?,'UNCONFIRMED')
+        """,
+        owner,
+        expected == 0 ? id : UUID.randomUUID(),
+        id,
+        attempt.version(),
+        attempt.question());
+    return attempt;
+  }
+
+  private Result calculate(UUID id, String question) {
     var generated = generator.generate(question.strip());
     if (generated instanceof SqlGenerator.Clarification followUp) {
-      checkOwner(owner);
-      return new Clarification(followUp.question());
+      return new Notice(id, question, Kind.CLARIFICATION, followUp.question(), null);
     }
     if (generated instanceof SqlGenerator.DefinitionAnswer meaning)
-      return save(
-          owner,
-          new Answer(
-              UUID.randomUUID(),
-              question.strip(),
-              Kind.DEFINITION,
-              meaning.definitions(),
-              null,
-              null,
-              null,
-              null,
-              null,
-              null));
+      return new Answer(
+          id,
+          question.strip(),
+          Kind.DEFINITION,
+          meaning.definitions(),
+          null,
+          null,
+          null,
+          null,
+          null,
+          null);
     if (generated == SqlGenerator.InputFailure.GLOSSARY_UNAVAILABLE)
       throw new Failure(
           HttpStatus.SERVICE_UNAVAILABLE, "The shared glossary is unavailable. Try again.");
@@ -137,46 +236,45 @@ class QuestionService {
         table.rows().stream()
             .map(row -> row.stream().map(cell -> Objects.toString(cell, null)).toList())
             .toList();
-    var answer =
-        new Answer(
-            UUID.randomUUID(),
-            question.strip(),
-            Kind.TABLE,
-            candidate.definitions(),
-            query.sql(),
-            bindings,
-            candidate.assumptions(),
-            table.columns(),
-            rows,
-            table.truncated());
-    return save(owner, answer);
+    return new Answer(
+        id,
+        question.strip(),
+        Kind.TABLE,
+        candidate.definitions(),
+        query.sql(),
+        bindings,
+        candidate.assumptions(),
+        table.columns(),
+        rows,
+        table.truncated());
   }
 
-  private Answer save(UUID owner, Answer answer) {
-    String snapshot = json.writeValueAsString(answer);
-    checkOwner(owner);
-    // One atomic statement. Serialize with retirement without holding locks during model or SQL
-    // work.
+  private void finish(UUID owner, Attempt attempt, Kind kind, String snapshot, String message) {
+    if (!owner.equals(access.requireAnalyst())) throw new AccessDeniedException("Access expired");
+    // Late completions can only finish their own version. Retirement wins if it locks first.
     int saved =
         db.update(
             """
- INSERT INTO answer_history (owner_id, answer_id, question, answer_type, snapshot)
- SELECT id, ?, ?, ?, CAST(? AS json) FROM membership WHERE id = ? AND active AND analyst FOR UPDATE
- """,
-            answer.id(),
-            answer.question(),
-            answer.type().name(),
+        UPDATE answer_history SET answer_type=?,snapshot=CAST(? AS json),message=?
+        WHERE conversation_id=? AND version=? AND answer_type='UNCONFIRMED'
+        AND owner_id=(SELECT id FROM membership WHERE id=? AND active AND analyst FOR UPDATE)
+        """,
+            kind.name(),
             snapshot,
+            message,
+            attempt.id(),
+            attempt.version(),
             owner);
     if (saved != 1) throw new AccessDeniedException("Access expired");
-    return answer;
   }
 
-  private void checkOwner(UUID owner) {
-    if (!owner.equals(access.requireAnalyst())) throw new AccessDeniedException("Access expired");
+  private static Failure missing() {
+    return new Failure(HttpStatus.NOT_FOUND, "Resource not found.");
   }
 
   record Summary(UUID id, String question, Kind type, Instant savedAt) {}
+
+  private record Entry(Summary summary, UUID cursor) {}
 
   record History(List<Summary> items, UUID nextCursor) {}
 
@@ -188,9 +286,9 @@ class QuestionService {
     var items =
         db.query(
             """
-        SELECT answer_id, question, answer_type, saved_at
-        FROM answer_history
-        WHERE owner_id = ? AND position_id < CASE WHEN CAST(? AS uuid) IS NULL
+        SELECT h.answer_id, h.conversation_id, h.question, h.answer_type, h.saved_at
+        FROM answer_history h JOIN conversation c ON c.id=h.conversation_id AND c.latest_version=h.version
+        WHERE h.owner_id = ? AND position_id < CASE WHEN CAST(? AS uuid) IS NULL
             THEN ?
             ELSE (SELECT position_id FROM answer_history WHERE owner_id = ? AND answer_id = ?)
         END
@@ -198,11 +296,13 @@ class QuestionService {
         """,
             (rs, n) -> {
               var time = rs.getTimestamp("saved_at");
-              return new Summary(
-                  rs.getObject("answer_id", UUID.class),
-                  rs.getString("question"),
-                  Kind.valueOf(rs.getString("answer_type")),
-                  time == null ? null : time.toInstant());
+              return new Entry(
+                  new Summary(
+                      rs.getObject("conversation_id", UUID.class),
+                      rs.getString("question"),
+                      Kind.valueOf(rs.getString("answer_type")),
+                      time == null ? null : time.toInstant()),
+                  rs.getObject("answer_id", UUID.class));
             },
             owner,
             cursor,
@@ -210,22 +310,39 @@ class QuestionService {
             owner,
             cursor,
             PAGE_SIZE + 1);
-    if (items.size() <= PAGE_SIZE) return new History(items, null);
-    return new History(items.subList(0, PAGE_SIZE), items.get(PAGE_SIZE - 1).id());
+    var summaries = items.stream().limit(PAGE_SIZE).map(Entry::summary).toList();
+    return new History(
+        summaries, items.size() > PAGE_SIZE ? items.get(PAGE_SIZE - 1).cursor() : null);
   }
 
-  Answer read(UUID id) {
+  Version read(UUID id, Integer version) {
     UUID owner = access.requireAnalyst();
     return db
         .query(
             """
- SELECT snapshot FROM answer_history WHERE owner_id = ? AND answer_id = ?
- """,
-            (rs, n) -> json.readValue(rs.getString(1), Answer.class),
+          SELECT h.version,c.latest_version,h.question,h.answer_type,h.message,h.snapshot
+          FROM conversation c JOIN answer_history h ON h.conversation_id=c.id
+          WHERE c.owner_id=? AND c.id=? AND h.version=coalesce(?,c.latest_version)
+          """,
+            (rs, n) -> {
+              Kind type = Kind.valueOf(rs.getString("answer_type"));
+              String message = rs.getString("message");
+              Result result =
+                  switch (type) {
+                    case TABLE, DEFINITION ->
+                        json.readValue(rs.getString("snapshot"), Answer.class);
+                    case CLARIFICATION ->
+                        new Notice(id, rs.getString("question"), type, message, null);
+                    case FAILED, UNCONFIRMED ->
+                        new Notice(id, rs.getString("question"), type, null, message);
+                  };
+              return new Version(rs.getInt("version"), rs.getInt("latest_version"), result);
+            },
             owner,
-            id)
+            id,
+            version)
         .stream()
         .findFirst()
-        .orElseThrow(() -> new Failure(HttpStatus.NOT_FOUND, "Resource not found."));
+        .orElseThrow(QuestionService::missing);
   }
 }

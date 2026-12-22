@@ -162,6 +162,90 @@ class QuestionApiTest extends DatabaseTest {
     mvc.perform(get(PATH).with(bob)).andExpect(jsonPath("$.items").isEmpty());
   }
 
+  private ResultActions revise(String url, RequestPostProcessor user, String body)
+      throws Exception {
+    return mvc.perform(
+        post(url + "/versions")
+            .with(user)
+            .with(csrf())
+            .contentType("application/json")
+            .content(body));
+  }
+
+  @Test
+  void retryAndEditKeepOneConversationWithPrivateImmutableVersions() throws Exception {
+    reply(LATEST);
+    var first = ask().andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    String id = json.readTree(first).path("id").asString();
+    String url = PATH + "/" + id;
+    String retry = "{\"expectedVersion\":1}";
+    doReturn(new ModelGateway.Failure<>(ModelGateway.Reason.TIMEOUT, null))
+        .when(gateway)
+        .generate(any(), anyString());
+    revise(url, owner, retry)
+        .andExpect(status().isBadGateway())
+        .andExpect(jsonPath("$.conversationId").value(id))
+        .andExpect(jsonPath("$.version").value(2));
+    mvc.perform(get(url).with(owner))
+        .andExpect(jsonPath("$.type").value("FAILED"))
+        .andExpect(jsonPath("$.question").value("Latest five orders"))
+        .andExpect(jsonPath("$.rows").doesNotExist());
+    reply(LATEST);
+    revise(url, owner, "{\"expectedVersion\":2,\"question\":\"Edited orders\"}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(id))
+        .andExpect(jsonPath("$.version").value(3))
+        .andExpect(jsonPath("$.question").value("Edited orders"));
+    clearInvocations(gateway);
+    mvc.perform(get(url).param("version", "1").with(owner))
+        .andExpect(jsonPath("$.latestVersion").value(3))
+        .andExpect(jsonPath("$.question").value("Latest five orders"))
+        .andExpect(jsonPath("$.rows.length()").value(5));
+    mvc.perform(get(PATH).with(owner))
+        .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(jsonPath("$.items[0].question").value("Edited orders"));
+    var other = login("bob", "bob");
+    mvc.perform(get(url).param("version", "2").with(other)).andExpect(status().isNotFound());
+    revise(url, other, retry).andExpect(status().isNotFound());
+    revise(url, owner, retry).andExpect(status().isConflict());
+    verifyNoInteractions(gateway);
+  }
+
+  @Test
+  void recordsTheQuestionBeforeGenerationAndPreservesTheClarificationOnRetry() throws Exception {
+    doAnswer(
+            call -> {
+              assertThat(
+                      db.queryForObject(
+                          "SELECT answer_type FROM answer_history WHERE question='Clarify orders'",
+                          String.class))
+                  .isEqualTo("UNCONFIRMED");
+              ModelGateway.Prompt<?> prompt = call.getArgument(0);
+              return new ModelGateway.Success<>(
+                  json.readValue(
+                      "{\"type\":\"CLARIFICATION\",\"question\":\"Units or orders?\"}",
+                      prompt.type()),
+                  null);
+            })
+        .when(gateway)
+        .generate(any(), anyString());
+    var result =
+        ask("Clarify orders")
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    String url = PATH + "/" + json.readTree(result).path("id").asString();
+    reply(LATEST);
+    revise(url, owner, "{\"expectedVersion\":1}").andExpect(status().isOk());
+    mvc.perform(get(url).param("version", "1").with(owner))
+        .andExpect(jsonPath("$.clarification").value("Units or orders?"));
+    mvc.perform(get(url).param("version", "3").with(owner)).andExpect(status().isNotFound());
+    revise(url, owner, "{\"expectedVersion\":2,\"question\":\"  \"}")
+        .andExpect(status().isBadRequest());
+    mvc.perform(get(url).with(owner)).andExpect(jsonPath("$.latestVersion").value(2));
+  }
+
   @Test
   void stopsBeforeModelForInvalidOrUnauthorizedRequests() throws Exception {
     mvc.perform(get(PATH + "/" + UUID.randomUUID())).andExpect(status().isUnauthorized());
@@ -210,7 +294,10 @@ class QuestionApiTest extends DatabaseTest {
         .when(gateway)
         .generate(any(), anyString());
     ask().andExpect(status().isBadGateway());
-    mvc.perform(get(PATH).with(owner)).andExpect(jsonPath("$.items.length()").value(1));
+    mvc.perform(get(PATH).with(owner))
+        .andExpect(jsonPath("$.items.length()").value(4))
+        .andExpect(jsonPath("$.items[0].type").value("FAILED"))
+        .andExpect(jsonPath("$.items[2].type").value("CLARIFICATION"));
     mvc.perform(get(PATH + "/" + json.readTree(saved).path("id").asString()).with(owner))
         .andExpect(content().json(saved));
   }
@@ -370,8 +457,12 @@ class QuestionApiTest extends DatabaseTest {
                 .getContentAsString();
         db.update(
             "UPDATE glossary_term SET definition='Spend at least 75000', version=version+1 WHERE term='Premium customer'");
-        ask(question)
+        revise(
+                PATH + "/" + json.readTree(first).path("id").asString(),
+                owner,
+                "{\"expectedVersion\":1}")
             .andExpect(status().isOk())
+            .andExpect(jsonPath("$.version").value(2))
             .andExpect(jsonPath("$.type").value("TABLE"))
             .andExpect(jsonPath("$.parameters[0].value").value("75000"))
             .andExpect(jsonPath("$.definitions[0].version").value(1))
@@ -380,8 +471,11 @@ class QuestionApiTest extends DatabaseTest {
         admin.execute("DROP TABLE customer_spend");
       }
       clearInvocations(gateway);
-      mvc.perform(get(PATH + "/" + json.readTree(first).path("id").asString()).with(owner))
-          .andExpect(content().json(first));
+      mvc.perform(
+              get(PATH + "/" + json.readTree(first).path("id").asString())
+                  .param("version", "1")
+                  .with(owner))
+          .andExpect(content().json(first.replace("\"latestVersion\":1", "\"latestVersion\":2")));
       verifyNoInteractions(gateway);
     }
   }

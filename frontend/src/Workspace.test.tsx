@@ -16,6 +16,8 @@ afterEach(() => {
   history.replaceState(null, "", "/");
 });
 const answer = {
+  version: 1,
+  latestVersion: 1,
   type: "TABLE",
   definitions: [],
   id: "saved",
@@ -30,14 +32,24 @@ const answer = {
   parameters: [{ type: "TIMESTAMP", value: "2026-11-01T00:00:00+05:30" }],
   assumptions: ["<b>India time</b>"],
 };
+function withHistory(fetch: typeof window.fetch) {
+  return (url: string, options: RequestInit) =>
+    url === "/api/v1/questions" && !options.method
+      ? Promise.resolve(Response.json({ items: [] }))
+      : fetch(url, options);
+}
 function open() {
   const fetch = vi.fn();
-  vi.stubGlobal("fetch", fetch);
+  vi.stubGlobal("fetch", withHistory(fetch));
   const expire = vi.fn();
   render(<Workspace csrfToken="token" onExpired={expire} />);
   return { fetch, expire };
 }
 function ask() {
+  if (screen.queryByRole("button", { name: "Retry" })) {
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    return;
+  }
   fireEvent.change(screen.getByLabelText("Ask a question"), {
     target: { value: answer.question },
   });
@@ -84,14 +96,23 @@ it("reopens by ID, pages a preview and clears it on clarification or timeout", a
         ]),
       }),
     )
-    .mockResolvedValueOnce(Response.json({ clarification: "Units or orders?" }))
+    .mockResolvedValueOnce(
+      Response.json({
+        id: "saved",
+        question: answer.question,
+        type: "CLARIFICATION",
+        version: 2,
+        latestVersion: 2,
+        clarification: "Units or orders?",
+      }),
+    )
     .mockResolvedValueOnce(
       Response.json(
         { detail: "Query timed out.", requestId: "trace" },
         { status: 504 },
       ),
     );
-  vi.stubGlobal("fetch", fetch);
+  vi.stubGlobal("fetch", withHistory(fetch));
   render(<Workspace csrfToken="token" onExpired={vi.fn()} />);
   expect(await screen.findByText(/Partial results/)).toBeVisible();
   expect(fetch).toHaveBeenCalledWith(
@@ -104,8 +125,8 @@ it("reopens by ID, pages a preview and clears it on clarification or timeout", a
   ask();
   expect(await screen.findByText(/Units or orders/)).toBeVisible();
   expect(screen.queryByRole("table")).toBeNull();
-  expect(location.search).toBe("");
-  expect(screen.getByLabelText("Ask a question")).toHaveValue(answer.question);
+  expect(location.search).toBe("?answer=saved");
+  expect(screen.queryByRole("textbox")).toBeNull();
   ask();
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Query timed out. Request ID trace",
@@ -144,7 +165,7 @@ it("hides foreign answers and never restores a late response after session loss"
     .mockResolvedValueOnce(Response.json({}, { status: 404 }))
     .mockReturnValueOnce(late)
     .mockResolvedValueOnce(new Response(null, { status: 401 }));
-  vi.stubGlobal("fetch", fetch);
+  vi.stubGlobal("fetch", withHistory(fetch));
   render(<Account />);
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "This answer is unavailable.",
@@ -166,7 +187,12 @@ it.each(["TABLE", "DEFINITION"])(
       Response.json({
         ...(type === "TABLE"
           ? answer
-          : { id: "meaning", question: "Define revenue" }),
+          : {
+              id: "meaning",
+              question: "Define revenue",
+              version: 1,
+              latestVersion: 1,
+            }),
         type,
         definitions: [{ id: "term", term: "Revenue", definition }],
       }),
@@ -183,8 +209,7 @@ it.each(["TABLE", "DEFINITION"])(
 );
 
 it("pages private history, retries without losing evidence and refreshes after success", async () => {
-  const { fetch } = open();
-  const toggle = screen.getByRole("button", { name: "Private history" });
+  const fetch = vi.fn();
   const summary = {
     id: "saved",
     question: "Latest orders",
@@ -215,32 +240,108 @@ it("pages private history, retries without losing evidence and refreshes after s
         items: [{ ...summary, id: "new", question: "New answer" }],
       }),
     );
-  fireEvent.click(toggle);
+  vi.stubGlobal("fetch", fetch);
+  render(<Workspace csrfToken="token" onExpired={vi.fn()} />);
   fireEvent.click(await screen.findByText(/Time unavailable/));
   expect(await screen.findByRole("table")).toBeVisible();
   expect(location.search).toBe("?answer=saved");
   fireEvent.click(screen.getByText("Load older"));
-  fireEvent.click(await screen.findByText("Retry"));
+  fireEvent.click(await screen.findByText("Retry history"));
   expect(await screen.findByText("Define revenue")).toBeVisible();
   expect(fetch).toHaveBeenLastCalledWith(
     "/api/v1/questions?cursor=saved",
     expect.objectContaining({ cache: "no-store" }),
   );
   expect(screen.getByRole("table")).toBeVisible();
+  fireEvent.click(screen.getByText("New conversation"));
   ask();
   expect(await screen.findByText("New answer")).toBeVisible();
   expect(screen.queryByText("Define revenue")).toBeNull();
 });
 
 it("distinguishes empty history and expired access", async () => {
-  const { fetch, expire } = open();
-  fetch
+  const expire = vi.fn();
+  const fetch = vi
+    .fn()
     .mockResolvedValueOnce(Response.json({ items: [] }))
     .mockResolvedValueOnce(new Response(null, { status: 403 }));
-  const toggle = screen.getByText("Private history");
-  fireEvent.click(toggle);
-  expect(await screen.findByText("No saved answers yet.")).toBeVisible();
-  fireEvent.click(toggle);
-  await act(async () => fireEvent.click(toggle));
+  vi.stubGlobal("fetch", fetch);
+  render(<Workspace csrfToken="token" onExpired={expire} />);
+  expect(await screen.findByText("No conversations yet.")).toBeVisible();
+  await act(async () =>
+    fireEvent.click(screen.getByLabelText("Refresh history")),
+  );
   expect(expire).toHaveBeenCalledOnce();
+});
+
+it("retries, cancels edits, versions changes and starts a blank draft", async () => {
+  const { fetch } = open();
+  fetch
+    .mockResolvedValueOnce(Response.json(answer))
+    .mockResolvedValueOnce(
+      Response.json(
+        { detail: "Timed out", conversationId: "saved", version: 2 },
+        { status: 504 },
+      ),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        ...answer,
+        question: "Edited orders",
+        version: 3,
+        latestVersion: 3,
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        id: "saved",
+        question: answer.question,
+        version: 2,
+        latestVersion: 3,
+        type: "FAILED",
+        detail: "Timed out",
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ ...answer, latestVersion: 3 }));
+  ask();
+  fireEvent.click(await screen.findByText("Edit"));
+  fireEvent.change(screen.getByRole("textbox"), {
+    target: { value: "Discard" },
+  });
+  fireEvent.click(screen.getByText("Cancel"));
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("textbox")).toBeNull();
+  fireEvent.click(screen.getByText("Retry"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Timed out");
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(fetch).toHaveBeenLastCalledWith(
+    "/api/v1/questions/saved/versions",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ expectedVersion: 1 }),
+    }),
+  );
+  fireEvent.click(screen.getByText("Edit"));
+  fireEvent.change(screen.getByRole("textbox"), {
+    target: { value: "Edited orders" },
+  });
+  fireEvent.click(screen.getByText("Save and run"));
+  expect(await screen.findByText("3 / 3")).toBeVisible();
+  expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
+    expectedVersion: 2,
+    question: "Edited orders",
+  });
+  fireEvent.click(screen.getByLabelText("Previous version"));
+  expect(await screen.findByText("Timed out")).toBeVisible();
+  fireEvent.click(screen.getByLabelText("Previous version"));
+  expect(await screen.findByRole("table")).toBeVisible();
+  expect(fetch).toHaveBeenLastCalledWith(
+    "/api/v1/questions/saved?version=1",
+    expect.anything(),
+  );
+  expect(location.search).toBe("?answer=saved");
+  fireEvent.click(screen.getByText("New conversation"));
+  expect(screen.getByRole("textbox")).toHaveValue("");
+  expect(location.search).toBe("");
+  expect(fetch).toHaveBeenCalledTimes(5);
 });

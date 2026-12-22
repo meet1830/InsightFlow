@@ -1,20 +1,29 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 
+const labels = {
+  TABLE: "Table",
+  DEFINITION: "Definition",
+  FAILED: "Failed",
+  UNCONFIRMED: "Unconfirmed",
+  CLARIFICATION: "Needs clarification",
+};
 type Summary = {
   id: string;
   question: string;
-  type: "TABLE" | "DEFINITION";
+  type: keyof typeof labels;
   savedAt: string | null;
 };
 
 export function AnswerHistory({
   onExpired,
   onOpen,
+  selected,
   disabled,
 }: {
   onExpired: () => void;
   onOpen: React.Dispatch<string>;
+  selected?: string;
   disabled: boolean;
 }) {
   const [items, setItems] = useState<Summary[]>([]);
@@ -51,13 +60,19 @@ export function AnswerHistory({
             (item: Summary) =>
               typeof item?.id === "string" &&
               typeof item.question === "string" &&
-              (item.type === "TABLE" || item.type === "DEFINITION") &&
+              Object.hasOwn(labels, item.type) &&
               (item.savedAt == null || typeof item.savedAt === "string"),
           ) ||
           (page.nextCursor != null && typeof page.nextCursor !== "string")
         )
           throw new Error();
-        setItems((previous) => [...previous, ...page.items]);
+        setItems((previous) =>
+          Array.from(
+            new Map(
+              [...previous, ...page.items].map((item) => [item.id, item]),
+            ).values(),
+          ),
+        );
         setNext(page.nextCursor);
       } catch {
         if (!signal.aborted) setFailed(true);
@@ -71,19 +86,20 @@ export function AnswerHistory({
 
   return (
     <section aria-label="Private history" className="space-y-3">
-      <ul className="max-h-72 divide-y divide-slate-200 overflow-auto">
+      <ul className="max-h-52 md:max-h-[60vh] divide-y divide-slate-200 overflow-auto">
         {items.map((item) => (
           <li key={item.id}>
             <button
+              aria-current={selected === item.id}
               disabled={disabled}
               onClick={() => onOpen(item.id)}
-              className="w-full cursor-pointer rounded-lg px-3 py-2 text-left hover:bg-slate-50 disabled:opacity-60"
+              className="aria-current:bg-blue-50 w-full cursor-pointer rounded-lg px-3 py-2 text-left hover:bg-slate-50 disabled:opacity-60"
             >
               <span className="block break-words font-medium text-primary">
                 {item.question}
               </span>
               <span className="text-xs text-slate-600">
-                {item.type === "TABLE" ? "Table" : "Definition"} ·{" "}
+                {labels[item.type]} ·{" "}
                 {item.savedAt
                   ? new Date(item.savedAt).toLocaleString()
                   : "Time unavailable"}
@@ -97,7 +113,7 @@ export function AnswerHistory({
       ) : failed ? (
         <p role="alert">Could not load history.</p>
       ) : (
-        !items.length && <p>No saved answers yet.</p>
+        !items.length && <p>No conversations yet.</p>
       )}
       {!request && (failed || next) && (
         <Button
@@ -106,7 +122,7 @@ export function AnswerHistory({
             setRequest({ cursor: next });
           }}
         >
-          {failed ? "Retry" : "Load older"}
+          {failed ? "Retry history" : "Load older"}
         </Button>
       )}
     </section>

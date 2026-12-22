@@ -8,12 +8,12 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 | --- | --- |
 | Milestone | M2 · Explain and remember |
 | Completed | M1 · Ask and verify (F001–F010, including F003.1) |
-| Active feature | [F013 Private history](features/F013-private-history.md) · Awaiting manual testing |
+| Next feature | F014 Clarification and learning in chat · Backlog |
 | Pending decisions | None |
-| Pending manual testing | [F013 checklist](features/F013-private-history.md#manual-checklist) · snapshots, access and retention |
+| Pending manual testing | None |
 | Blockers | None known |
 
-**Next action.** Developer to test F013 and accept or request changes. Local verification passed 171 backend and 25 frontend tests, plus a disposable database migration and concurrency experiment.
+**Next action.** The developer will push and merge F013. After the merge, discuss F014 Clarification and learning in chat when requested.
 
 **Retention follow-up.** F011 still physically deletes glossary terms. Plan logical removal separately to meet the database retention decision. Keep removed terms out of search and model retrieval.
 
@@ -49,6 +49,7 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 
 - [F011 Shared glossary](features/F011-shared-glossary.md) — Accepted on 2026-12-22. Shared definitions with analyst aliases, literal search and versioned edits and deletes.
 - [F012 Definition retrieval](features/F012-definition-retrieval.md) — Manually accepted on 2026-12-22. Definition answers and calculations preserve the shared wording used for each private answer.
+- [F013 Private history](features/F013-private-history.md) — Accepted on 2026-12-22. Owner-only conversations preserve every submitted version across retries, edits, failures and account removal.
 
 ## Tracker maintenance
 
