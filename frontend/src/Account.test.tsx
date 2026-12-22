@@ -1,3 +1,4 @@
+vi.mock("./AnswerHistory", () => ({ AnswerHistory: () => null }));
 import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, it, vi } from "vitest";
 import {

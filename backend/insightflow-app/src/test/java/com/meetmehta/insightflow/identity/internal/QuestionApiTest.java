@@ -87,7 +87,7 @@ class QuestionApiTest extends DatabaseTest {
   }
 
   @Test
-  void replacesOnlyTheOwnersAnswerAndDeletesItOnRetirement() throws Exception {
+  void retainsBothAnswersButRevokesAccessOnRetirement() throws Exception {
     reply(LATEST);
     String body =
         ask()
@@ -116,11 +116,134 @@ class QuestionApiTest extends DatabaseTest {
     mvc.perform(get(url).with(other)).andExpect(status().isNotFound());
     mvc.perform(get(PATH + "/" + UUID.randomUUID()).with(owner)).andExpect(status().isNotFound());
     ask().andExpect(status().isOk());
-    mvc.perform(get(url).with(owner)).andExpect(status().isNotFound());
+    mvc.perform(get(url).with(owner)).andExpect(content().json(body));
     db.update("update membership set active=false where subject='alice'");
     entities.clear();
-    assertThat(db.queryForObject("select count(*) from current_answer", Integer.class)).isZero();
+    assertThat(db.queryForObject("select count(*) from answer_history", Integer.class))
+        .isEqualTo(2);
+    mvc.perform(get(PATH).with(owner)).andExpect(status().isUnauthorized());
+    mvc.perform(get(url).with(owner)).andExpect(status().isUnauthorized());
+    var replacement = login("alice", "new-subject");
+    mvc.perform(get(PATH).with(replacement)).andExpect(jsonPath("$.items").isEmpty());
+    mvc.perform(get(url).with(replacement)).andExpect(status().isNotFound());
     ask().andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void pagesOnlyOwnerSummariesWithoutShiftingWhenAnotherAnswerArrives() throws Exception {
+    reply(LATEST);
+    for (int i = 1; i <= 21; i++) ask("Orders " + i).andExpect(status().isOk());
+    var page =
+        mvc.perform(get(PATH).with(owner))
+            .andExpect(status().isOk())
+            .andExpect(
+                header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+            .andExpect(jsonPath("$.items.length()").value(20))
+            .andExpect(jsonPath("$.items[0].savedAt").isString())
+            .andExpect(jsonPath("$.items[0].type").value("TABLE"))
+            .andExpect(jsonPath("$.items[0].rows").doesNotExist())
+            .andExpect(jsonPath("$.items[0].sql").doesNotExist())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    var tree = json.readTree(page);
+    for (int i = 0; i < 20; i++)
+      assertThat(tree.path("items").path(i).path("question").asString())
+          .isEqualTo("Orders " + (21 - i));
+    String cursor = tree.path("nextCursor").asString();
+    ask().andExpect(status().isOk());
+    mvc.perform(get(PATH).param("cursor", cursor).with(owner))
+        .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(jsonPath("$.items[0].question").value("Orders 1"))
+        .andExpect(jsonPath("$.nextCursor").doesNotExist());
+    var bob = login("bob", "bob");
+    mvc.perform(get(PATH).param("cursor", cursor).with(bob))
+        .andExpect(jsonPath("$.items").isEmpty());
+    mvc.perform(get(PATH).with(bob)).andExpect(jsonPath("$.items").isEmpty());
+  }
+
+  private ResultActions revise(String url, RequestPostProcessor user, String body)
+      throws Exception {
+    return mvc.perform(
+        post(url + "/versions")
+            .with(user)
+            .with(csrf())
+            .contentType("application/json")
+            .content(body));
+  }
+
+  @Test
+  void retryAndEditKeepOneConversationWithPrivateImmutableVersions() throws Exception {
+    reply(LATEST);
+    var first = ask().andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    String id = json.readTree(first).path("id").asString();
+    String url = PATH + "/" + id;
+    String retry = "{\"expectedVersion\":1}";
+    doReturn(new ModelGateway.Failure<>(ModelGateway.Reason.TIMEOUT, null))
+        .when(gateway)
+        .generate(any(), anyString());
+    revise(url, owner, retry)
+        .andExpect(status().isBadGateway())
+        .andExpect(jsonPath("$.conversationId").value(id))
+        .andExpect(jsonPath("$.version").value(2));
+    mvc.perform(get(url).with(owner))
+        .andExpect(jsonPath("$.type").value("FAILED"))
+        .andExpect(jsonPath("$.question").value("Latest five orders"))
+        .andExpect(jsonPath("$.rows").doesNotExist());
+    reply(LATEST);
+    revise(url, owner, "{\"expectedVersion\":2,\"question\":\"Edited orders\"}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(id))
+        .andExpect(jsonPath("$.version").value(3))
+        .andExpect(jsonPath("$.question").value("Edited orders"));
+    clearInvocations(gateway);
+    mvc.perform(get(url).param("version", "1").with(owner))
+        .andExpect(jsonPath("$.latestVersion").value(3))
+        .andExpect(jsonPath("$.question").value("Latest five orders"))
+        .andExpect(jsonPath("$.rows.length()").value(5));
+    mvc.perform(get(PATH).with(owner))
+        .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(jsonPath("$.items[0].question").value("Edited orders"));
+    var other = login("bob", "bob");
+    mvc.perform(get(url).param("version", "2").with(other)).andExpect(status().isNotFound());
+    revise(url, other, retry).andExpect(status().isNotFound());
+    revise(url, owner, retry).andExpect(status().isConflict());
+    verifyNoInteractions(gateway);
+  }
+
+  @Test
+  void recordsTheQuestionBeforeGenerationAndPreservesTheClarificationOnRetry() throws Exception {
+    doAnswer(
+            call -> {
+              assertThat(
+                      db.queryForObject(
+                          "SELECT answer_type FROM answer_history WHERE question='Clarify orders'",
+                          String.class))
+                  .isEqualTo("UNCONFIRMED");
+              ModelGateway.Prompt<?> prompt = call.getArgument(0);
+              return new ModelGateway.Success<>(
+                  json.readValue(
+                      "{\"type\":\"CLARIFICATION\",\"question\":\"Units or orders?\"}",
+                      prompt.type()),
+                  null);
+            })
+        .when(gateway)
+        .generate(any(), anyString());
+    var result =
+        ask("Clarify orders")
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    String url = PATH + "/" + json.readTree(result).path("id").asString();
+    reply(LATEST);
+    revise(url, owner, "{\"expectedVersion\":1}").andExpect(status().isOk());
+    mvc.perform(get(url).param("version", "1").with(owner))
+        .andExpect(jsonPath("$.clarification").value("Units or orders?"));
+    mvc.perform(get(url).param("version", "3").with(owner)).andExpect(status().isNotFound());
+    revise(url, owner, "{\"expectedVersion\":2,\"question\":\"  \"}")
+        .andExpect(status().isBadRequest());
+    mvc.perform(get(url).with(owner)).andExpect(jsonPath("$.latestVersion").value(2));
   }
 
   @Test
@@ -140,6 +263,8 @@ class QuestionApiTest extends DatabaseTest {
         List.of("{\"question\":\" \"}", "{\"question\":\"sample\",\"sql\":\"SELECT 1\"}"))
       mvc.perform(post(PATH).with(owner).with(csrf()).contentType("application/json").content(body))
           .andExpect(status().isBadRequest());
+    mvc.perform(get(PATH)).andExpect(status().isUnauthorized());
+    mvc.perform(get(PATH).with(login("admin", adminSubject))).andExpect(status().isForbidden());
     verifyNoInteractions(gateway);
   }
 
@@ -169,6 +294,10 @@ class QuestionApiTest extends DatabaseTest {
         .when(gateway)
         .generate(any(), anyString());
     ask().andExpect(status().isBadGateway());
+    mvc.perform(get(PATH).with(owner))
+        .andExpect(jsonPath("$.items.length()").value(4))
+        .andExpect(jsonPath("$.items[0].type").value("FAILED"))
+        .andExpect(jsonPath("$.items[2].type").value("CLARIFICATION"));
     mvc.perform(get(PATH + "/" + json.readTree(saved).path("id").asString()).with(owner))
         .andExpect(content().json(saved));
   }
@@ -215,7 +344,7 @@ class QuestionApiTest extends DatabaseTest {
     String body = ask().andReturn().getResponse().getContentAsString();
     String id = json.readTree(body).path("id").asString();
     db.update(
-        "UPDATE current_answer SET snapshot = (snapshot::jsonb - 'type' - 'definitions')::json WHERE answer_id = ?",
+        "UPDATE answer_history SET snapshot = (snapshot::jsonb - 'type' - 'definitions')::json WHERE answer_id = ?",
         UUID.fromString(id));
     term("Net revenue", "Unrelated wording");
     mvc.perform(get(PATH + "/" + id).with(owner)).andExpect(content().json(body));
@@ -286,8 +415,7 @@ class QuestionApiTest extends DatabaseTest {
   }
 
   @Test
-  void appliesEditedThresholdToBothPeriodsAndKeepsPreviousWordingUntilReplacement()
-      throws Exception {
+  void appliesEditedThresholdToBothPeriodsAndKeepsPreviousWordingAfterNewAnswer() throws Exception {
     term("Premium customer", "Spend at least 50000");
     String question = "Compare premium customer counts by year";
     try (var connection =
@@ -297,6 +425,7 @@ class QuestionApiTest extends DatabaseTest {
       admin.execute("SET ROLE analytics_owner");
       admin.execute(
           "CREATE TABLE customer_spend AS SELECT y AS period, amount FROM generate_series(2025,2026) y CROSS JOIN (VALUES (60000),(80000)) s(amount)");
+      String first;
       try {
         doAnswer(
                 call -> {
@@ -318,7 +447,7 @@ class QuestionApiTest extends DatabaseTest {
                 })
             .when(gateway)
             .generate(any(), anyString());
-        String first =
+        first =
             ask(question)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rows[*][1]", org.hamcrest.Matchers.contains("2", "2")))
@@ -328,10 +457,12 @@ class QuestionApiTest extends DatabaseTest {
                 .getContentAsString();
         db.update(
             "UPDATE glossary_term SET definition='Spend at least 75000', version=version+1 WHERE term='Premium customer'");
-        mvc.perform(get(PATH + "/" + json.readTree(first).path("id").asString()).with(owner))
-            .andExpect(content().json(first));
-        ask(question)
+        revise(
+                PATH + "/" + json.readTree(first).path("id").asString(),
+                owner,
+                "{\"expectedVersion\":1}")
             .andExpect(status().isOk())
+            .andExpect(jsonPath("$.version").value(2))
             .andExpect(jsonPath("$.type").value("TABLE"))
             .andExpect(jsonPath("$.parameters[0].value").value("75000"))
             .andExpect(jsonPath("$.definitions[0].version").value(1))
@@ -339,6 +470,13 @@ class QuestionApiTest extends DatabaseTest {
       } finally {
         admin.execute("DROP TABLE customer_spend");
       }
+      clearInvocations(gateway);
+      mvc.perform(
+              get(PATH + "/" + json.readTree(first).path("id").asString())
+                  .param("version", "1")
+                  .with(owner))
+          .andExpect(content().json(first.replace("\"latestVersion\":1", "\"latestVersion\":2")));
+      verifyNoInteractions(gateway);
     }
   }
 }
