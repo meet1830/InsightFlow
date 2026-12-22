@@ -6,4 +6,6 @@ public interface Access {
   UUID requireAdministrator();
 
   UUID requireAnalyst();
+
+  String requireAnalystAlias();
 }

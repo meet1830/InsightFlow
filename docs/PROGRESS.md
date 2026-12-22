@@ -8,12 +8,12 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 | --- | --- |
 | Milestone | M2 · Explain and remember |
 | Completed | M1 · Ask and verify (F001–F010, including F003.1) |
-| Next feature | F011 Shared glossary · Backlog |
+| Next feature | F012 Definition retrieval · Backlog |
 | Pending decisions | None |
 | Pending manual testing | None |
 | Blockers | None known |
 
-**Next action.** Verify the PostgreSQL readiness fix in GitHub Actions. F010 has merged. Discuss F011 Shared glossary when requested.
+**Next action.** After the developer merges F011, discuss F012 Definition retrieval when requested. GitHub Actions verification of the PostgreSQL readiness fix remains pending.
 
 **CI maintenance · 2026-12-22.** On `fix/postgres-test-readiness`, the shared PostgreSQL test container waits up to 60 seconds for a successful TCP query before Flyway starts. Local `./mvnw -B -ntp verify` passed 161 tests. Two fresh `./mvnw -o -B -ntp -Dtest=IdentityTest test` runs each passed 16 tests. A disposable startup experiment tolerated a three-second initialization delay and rejected a failing SQL script. GitHub Actions verification is pending.
 
@@ -23,7 +23,7 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 
 | Milestone | Features |
 | --- | --- |
-| [M2 Explain and remember](ROADMAP.md#m2--explain-and-remember) | F011, F012, F013, F014, F015, F016 |
+| [M2 Explain and remember](ROADMAP.md#m2--explain-and-remember) | F012, F013, F014, F015, F016 |
 | [M3 Investigate and revise](ROADMAP.md#m3--investigate-and-revise) | F017, F018, F019, F020, F021, F022 |
 | [M4 Deliver and verify](ROADMAP.md#m4--deliver-and-verify) | F023, F024, F025, F026 |
 
@@ -42,6 +42,10 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 - [F008 SQL validation](features/F008-sql-validation.md) — Accepted on 2026-12-21. JSqlParser safety checks and PostgreSQL Parse/Describe validate analytical queries without executing them.
 - [F009 Bounded execution](features/F009-bounded-execution.md) — Accepted on 2026-12-22. Read-only execution with a 30-second statement timeout, typed results and truncation detection at 10,000 rows.
 - [F010 Question workspace](features/F010-question-workspace.md) — Accepted on 2026-12-22. Private question-to-table workflow with inspectable SQL, typed bindings and owner-only answer retrieval. Completes M1.
+
+### M2 · Explain and remember
+
+- [F011 Shared glossary](features/F011-shared-glossary.md) — Accepted on 2026-12-22. Shared definitions with analyst aliases, literal search and versioned edits and deletes.
 
 ## Tracker maintenance
 

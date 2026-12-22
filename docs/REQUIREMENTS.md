@@ -65,7 +65,7 @@ Keep context bounded and isolated by conversation, including unanswered clarific
 
 ### R5 · Learn through a shared glossary
 
-- Every analyst can search, add, edit and delete terms on a dedicated screen. A term and plain-language definition are sufficient for authoring. Show who last changed it and when.
+- Every analyst can search, add, edit and delete terms on a dedicated screen. A term and plain-language definition are sufficient for authoring. Show who last changed it and when. [F011](features/F011-shared-glossary.md) uses stable system-generated aliases, case-insensitive literal search across both fields, unique trimmed names ignoring case and version checks on edits and deletes.
 - In chat, offer to save reusable corrections. Show the exact wording and any definition being replaced. Save only on confirmation. A one-off instruction stays local.
 - Use the latest shared definitions automatically on every new analysis, including follow-ups. Apply the same definitions to both sides of a comparison. No approval prompt for a changed definition.
 - **Every analysis response lists each term actually used and its definition, assumptions and limitations.** Preserve that wording with the answer. Treat shared text as business context with no authority to change execution or access rules.

@@ -1,6 +1,6 @@
 # InsightFlow
 
-InsightFlow is a conversational analytics project for Indian e-commerce. The React client signs in through Spring Boot and Keycloak. Redis stores Spring sessions and PostgreSQL stores team membership and each analyst's current answer. See the [roadmap](docs/ROADMAP.md) for the upcoming analysis features.
+InsightFlow is a conversational analytics project for Indian e-commerce. The React client signs in through Spring Boot and Keycloak. Redis stores Spring sessions and PostgreSQL stores team membership, shared definitions and each analyst's current answer. See the [roadmap](docs/ROADMAP.md) for the upcoming analysis features.
 
 ## Run the demo
 
@@ -18,7 +18,9 @@ The bootstrap administrator has management access only and stays hidden in team 
 
 **Upgrading from F003.** Compose recreates the local Keycloak container with registration enabled. PostgreSQL retains existing bound roles and removals. Unused admissions expire. Keep the same issuer and port. The demo now stores Keycloak data in a named volume, so later restarts preserve registrations and skip reimporting an existing realm.
 
-Analysis remains a capability label until F010. Sign out ends the app session and takes the browser through Keycloak logout. The next sign-in requires credentials. Sessions survive backend restarts while Redis is running. After 30 minutes without session activity, reload and sign in again.
+Select **Shared glossary** to search and maintain definitions. All analysts can edit or delete any entry. Use synthetic examples only. See the [two-analyst walkthrough](docs/features/F011-shared-glossary.md#manual-checklist). Automatic use of definitions in questions follows in F012.
+
+Sign out ends the app session and takes the browser through Keycloak logout. The next sign-in requires credentials. Sessions survive backend restarts while Redis is running. After 30 minutes without session activity, reload and sign in again.
 
 Compose publishes the web app on 8081, Keycloak on 18080, Redis on 16379 and PostgreSQL on 15432, all on loopback. Set `WEB_PORT` before first startup to change the web port. The demo uses public credentials and HTTP for local testing only. Keep the `demo` profile and imported realm out of deployed environments. PostgreSQL keeps memberships in a named volume across restarts.
 

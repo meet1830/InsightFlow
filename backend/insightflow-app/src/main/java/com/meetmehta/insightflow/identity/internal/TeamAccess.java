@@ -92,8 +92,16 @@ class TeamAccess implements Access {
   }
 
   public UUID requireAnalyst() {
+    return analyst().id;
+  }
+
+  public String requireAnalystAlias() {
+    return "Analyst " + analyst().aliasNumber;
+  }
+
+  private Membership analyst() {
     var member = current();
     if (!member.analyst) throw new AccessDeniedException("Analyst required");
-    return member.id;
+    return member;
   }
 }
