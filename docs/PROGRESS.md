@@ -13,7 +13,9 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 | Pending manual testing | None |
 | Blockers | None known |
 
-**Next action.** The developer will push and merge F010. When requested, discuss F011 Shared glossary before implementation.
+**Next action.** Verify the PostgreSQL readiness fix in GitHub Actions. F010 has merged. Discuss F011 Shared glossary when requested.
+
+**CI maintenance · 2026-12-22.** On `fix/postgres-test-readiness`, the shared PostgreSQL test container waits up to 60 seconds for a successful TCP query before Flyway starts. Local `./mvnw -B -ntp verify` passed 161 tests. Two fresh `./mvnw -o -B -ntp -Dtest=IdentityTest test` runs each passed 16 tests. A disposable startup experiment tolerated a three-second initialization delay and rejected a failing SQL script. GitHub Actions verification is pending.
 
 ## Backlog
 
