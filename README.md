@@ -1,6 +1,6 @@
 # InsightFlow
 
-InsightFlow is a conversational analytics project for Indian e-commerce. The React client signs in through Spring Boot and Keycloak. Redis stores Spring sessions and PostgreSQL stores team membership. See the [roadmap](docs/ROADMAP.md) for the upcoming analysis features.
+InsightFlow is a conversational analytics project for Indian e-commerce. The React client signs in through Spring Boot and Keycloak. Redis stores Spring sessions and PostgreSQL stores team membership and each analyst's current answer. See the [roadmap](docs/ROADMAP.md) for the upcoming analysis features.
 
 ## Run the demo
 
@@ -93,4 +93,10 @@ From `backend/insightflow-app`, run `./mvnw -Dtest=GeminiGatewayTest test` for l
 
 [F008 SQL validation](docs/features/F008-sql-validation.md#manual-checklist) checks a candidate against fresh analytics metadata, then uses PostgreSQL Parse/Describe to validate names and types without executing the query. Run `./mvnw -Dtest=SqlValidatorTest,SqlGeneratorTest,SchemaDiscoveryTest test` with Docker running. The tests use offline model fixtures.
 
-[F009 bounded execution](docs/features/F009-bounded-execution.md#manual-checklist) runs validated reads through the restricted analytics pool. From `backend/insightflow-app` with Docker running, use `./mvnw -Dtest=QueryExecutorTest test` to check typed results, truncation, denial and timeout recovery. The service is internal until F010 connects the question workspace.
+[F009 bounded execution](docs/features/F009-bounded-execution.md#manual-checklist) runs validated reads through the restricted analytics pool. From `backend/insightflow-app` with Docker running, use `./mvnw -Dtest=QueryExecutorTest test` to check typed results, truncation, denial and timeout recovery. The workspace calls this service only after validation.
+
+## Ask a question
+
+Set `GEMINI_API_KEY` in the ignored root `.env` before starting Compose. Sign in as an analyst and ask “Show the latest five order IDs ordered by placement time and then ID, both descending.” Expect 14, 13, 15, 12, 11 on the original fixtures. Expand **SQL, dates and filters** to inspect the statement and its bound values. Only use synthetic questions and data. Live requests send the question and schema metadata to Gemini and consume quota.
+
+Bookmark the result URL to reopen it while signed in as the same analyst. The next successful question replaces it. See the [F010 manual checklist](docs/features/F010-question-workspace.md#manual-checklist) for access checks and offline alternatives.

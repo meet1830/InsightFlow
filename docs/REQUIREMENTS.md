@@ -51,6 +51,8 @@ Start with one Indian e-commerce company, one relational analytics source and on
 
 [F009](features/F009-bounded-execution.md) rechecks analyst access and executes only F008 validated queries. Apply the 30-second limit to the PostgreSQL statement. Read at most one extra row to detect truncation and return an immutable typed table with ordered columns. Discard partial results on failure.
 
+[F010](features/F010-question-workspace.md) connects one synchronous question to an inspectable table, executed SQL, typed bindings and model assumptions. Keep one current answer per analyst in application PostgreSQL. Only its active analyst owner can reopen it by ID. A successful replacement invalidates the old ID. Removal deletes the snapshot. Clarifications and failures preserve the prior answer. Full private history follows in F013.
+
 **Execution boundary.** Treat prompts, metadata, retrieved content and model output as untrusted. Accept only a single supported read query per step, including safe read-only CTEs where supported. Resolve referenced objects against current schema. Reject unrecognized constructs before execution. Never expose an unrestricted SQL endpoint. A model review cannot grant permission. Check join cardinality, grouping, date boundaries and denominators separately from SQL validity. For correctable errors, pass sanitized feedback, revalidate the replacement and stop on repeated failure. Never repair an access denial.
 
 ### R4 · Investigate and revise

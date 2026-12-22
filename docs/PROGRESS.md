@@ -6,20 +6,19 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 
 | Item | Status |
 | --- | --- |
-| Milestone | M1 · Ask and verify |
-| Completed | F001 Project foundation, F002 Identity and private access, F003 Team administration, F003.1 Public registration and administrator promotion, F004 Analytics source and fixtures, F005 Schema discovery, F006 Model integration, F007 SQL generation, F008 SQL validation, F009 Bounded execution |
-| Next feature | F010 Question workspace · Backlog |
+| Milestone | M2 · Explain and remember |
+| Completed | M1 · Ask and verify (F001–F010, including F003.1) |
+| Next feature | F011 Shared glossary · Backlog |
 | Pending decisions | None |
 | Pending manual testing | None |
 | Blockers | None known |
 
-**Next action.** The developer will push and merge F009 into main. When requested, discuss F010 Question workspace before implementation.
+**Next action.** The developer will push and merge F010. When requested, discuss F011 Shared glossary before implementation.
 
 ## Backlog
 
 | Milestone | Features |
 | --- | --- |
-| [M1 Ask and verify](ROADMAP.md#m1--ask-and-verify) | F010 |
 | [M2 Explain and remember](ROADMAP.md#m2--explain-and-remember) | F011, F012, F013, F014, F015, F016 |
 | [M3 Investigate and revise](ROADMAP.md#m3--investigate-and-revise) | F017, F018, F019, F020, F021, F022 |
 | [M4 Deliver and verify](ROADMAP.md#m4--deliver-and-verify) | F023, F024, F025, F026 |
@@ -38,6 +37,7 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 - [F007 SQL generation](features/F007-sql-generation.md) — Accepted on 2026-12-21. Analyst-only generation of unvalidated SQL candidates with typed parameters or a clarification.
 - [F008 SQL validation](features/F008-sql-validation.md) — Accepted on 2026-12-21. JSqlParser safety checks and PostgreSQL Parse/Describe validate analytical queries without executing them.
 - [F009 Bounded execution](features/F009-bounded-execution.md) — Accepted on 2026-12-22. Read-only execution with a 30-second statement timeout, typed results and truncation detection at 10,000 rows.
+- [F010 Question workspace](features/F010-question-workspace.md) — Accepted on 2026-12-22. Private question-to-table workflow with inspectable SQL, typed bindings and owner-only answer retrieval. Completes M1.
 
 ## Tracker maintenance
 

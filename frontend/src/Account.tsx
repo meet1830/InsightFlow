@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 
 import { Team } from "./Team";
+import { Workspace } from "./Workspace";
 
 const sessionChanges = new BroadcastChannel("insightflow-session");
 
@@ -34,6 +35,11 @@ export function Account() {
   const [session, setSession] = useState<Session | null>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+
+  const expire = useCallback(() => {
+    setSession(null);
+    setAttempt((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     let controller = new AbortController();
@@ -103,14 +109,18 @@ export function Account() {
             <input type="hidden" name="_csrf" value={session.csrfToken} />
             <Button type="submit">Sign out</Button>
           </form>
+          {session.analyst && (
+            <Workspace
+              key={"workspace-" + session.id}
+              csrfToken={session.csrfToken}
+              onExpired={expire}
+            />
+          )}
           {session.administrator && (
             <Team
               key={session.id}
               csrfToken={session.csrfToken}
-              onExpired={() => {
-                setSession(null);
-                setAttempt((n) => n + 1);
-              }}
+              onExpired={expire}
             />
           )}
         </>
