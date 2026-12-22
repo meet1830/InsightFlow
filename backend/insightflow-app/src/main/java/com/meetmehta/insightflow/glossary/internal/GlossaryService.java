@@ -1,5 +1,6 @@
 package com.meetmehta.insightflow.glossary.internal;
 
+import com.meetmehta.insightflow.glossary.api.GlossaryWriter;
 import com.meetmehta.insightflow.identity.api.Access;
 import java.time.Instant;
 import java.util.*;
@@ -10,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional
-class GlossaryService {
+class GlossaryService implements GlossaryWriter {
   private final GlossaryTerms terms;
   private final Access access;
 
@@ -51,6 +52,21 @@ class GlossaryService {
   public Entry update(UUID id, long version, String term, String definition) {
     String editor = access.requireAnalystAlias();
     return save(current(id, version), term, definition, editor);
+  }
+
+  @Override
+  public void confirm(Proposal proposal) {
+    var previous = proposal.previous();
+    try {
+      if (previous == null) create(proposal.term(), proposal.definition());
+      else update(previous.id(), previous.version(), previous.term(), proposal.definition());
+    } catch (Failure | org.springframework.dao.OptimisticLockingFailureException changed) {
+      throw new Changed();
+    } catch (org.springframework.dao.DataIntegrityViolationException duplicate) {
+      if (duplicate.getMostSpecificCause() instanceof java.sql.SQLException sql
+          && "23505".equals(sql.getSQLState())) throw new Changed();
+      throw duplicate;
+    }
   }
 
   public void delete(UUID id, long version) {

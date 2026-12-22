@@ -15,7 +15,16 @@ type Definition = { id: string; term: string; definition: string };
 type Answer = { id: string; question: string; definitions: Definition[] } & (
   { type: "DEFINITION" } | TableResult
 );
+type Decision = "USE_ONCE" | "ADD" | "REPLACE";
+type Proposal = {
+  term: string;
+  definition: string;
+  previous?: Definition | null;
+};
 type TableResult = {
+  proposal?: Proposal;
+  glossaryDecision?: Decision | null;
+  clarificationPoints?: string[];
   type: "TABLE";
   columns: { label: string; postgresType: string }[];
   rows: (string | null)[][];
@@ -24,6 +33,65 @@ type TableResult = {
   parameters: { type: string; value: string }[];
   assumptions: string[];
 };
+
+function Learning({
+  answer,
+  decide,
+  latest,
+}: {
+  latest: boolean;
+  answer: TableResult;
+  decide: React.Dispatch<Decision>;
+}) {
+  const offer = answer.proposal;
+  if (!offer) return null;
+  if (!latest || answer.glossaryDecision)
+    return (
+      <section className="rounded-lg bg-slate-50 p-4 break-words">
+        <h4 className="font-semibold">Rule from this question</h4>
+        <p className="whitespace-pre-wrap">
+          {offer.term} — {offer.definition}
+        </p>
+        {answer.glossaryDecision && (
+          <p role="status">
+            {answer.glossaryDecision === "USE_ONCE"
+              ? "Used once. The shared glossary was unchanged."
+              : "Saved to the shared glossary."}
+          </p>
+        )}
+      </section>
+    );
+  return (
+    <section className="space-y-3 rounded-lg border border-slate-200 p-4 break-words">
+      <h4 className="font-semibold">
+        Share this definition with all analysts?
+      </h4>
+      <p className="whitespace-pre-wrap font-medium">{offer.term}</p>
+      {offer.previous && (
+        <div>
+          <p className="text-sm text-slate-600">Current definition</p>
+          <p className="whitespace-pre-wrap">{offer.previous.definition}</p>
+        </div>
+      )}
+      <div>
+        <p className="text-sm text-slate-600">
+          Proposed definition from your question
+        </p>
+        <p className="whitespace-pre-wrap">{offer.definition}</p>
+      </div>
+      <p className="text-sm">
+        This answer stays private. Share only reusable rules without sensitive
+        details.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => decide("USE_ONCE")}>Use once</Button>
+        <Button onClick={() => decide(offer.previous ? "REPLACE" : "ADD")}>
+          {offer.previous ? "Confirm replacement" : "Add to glossary"}
+        </Button>
+      </div>
+    </section>
+  );
+}
 
 function Results({ answer }: { answer: Answer }) {
   const [page, setPage] = useState(0);
@@ -51,6 +119,35 @@ function Results({ answer }: { answer: Answer }) {
   return (
     <section className="space-y-4 border-t border-slate-200 pt-5">
       {glossary}
+      <div className="rounded-lg bg-slate-50 p-4">
+        <h4 className="font-medium text-primary">Model assumptions</h4>
+        {answer.assumptions.length ? (
+          <ul className="list-inside list-disc">
+            {answer.assumptions.map((text, i) => (
+              <li key={i} className="break-words">
+                {text}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>None stated</p>
+        )}
+        {answer.clarificationPoints?.length ? (
+          <>
+            <h4 className="mt-3 font-medium text-primary">Points to clarify</h4>
+            <ul className="list-inside list-disc">
+              {answer.clarificationPoints.map((point, i) => (
+                <li key={i} className="break-words">
+                  {point}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-sm">
+              Edit the question to change these assumptions.
+            </p>
+          </>
+        ) : null}
+      </div>
       {answer.truncated && (
         <p className="rounded-lg bg-amber-50 p-3 text-amber-900">
           Partial results · Only the first 10,000 rows are shown. Totals from
@@ -131,22 +228,6 @@ function Results({ answer }: { answer: Answer }) {
           ))}
         </ol>
       </details>
-      <details>
-        <summary className="cursor-pointer font-medium text-primary">
-          Model assumptions
-        </summary>
-        {answer.assumptions.length ? (
-          <ul className="list-inside list-disc">
-            {answer.assumptions.map((text, i) => (
-              <li key={i} className="break-words">
-                {text}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>None stated</p>
-        )}
-      </details>
     </section>
   );
 }
@@ -195,6 +276,19 @@ function validVersion(data: Version) {
         Array.isArray(data.rows) &&
         Array.isArray(data.parameters) &&
         Array.isArray(data.assumptions) &&
+        data.assumptions.every((item) => typeof item === "string") &&
+        (data.clarificationPoints === undefined ||
+          (Array.isArray(data.clarificationPoints) &&
+            data.clarificationPoints.every(
+              (item) => typeof item === "string",
+            ))) &&
+        (data.glossaryDecision == null ||
+          ["USE_ONCE", "ADD", "REPLACE"].includes(data.glossaryDecision)) &&
+        (data.proposal === undefined ||
+          (typeof data.proposal?.term === "string" &&
+            typeof data.proposal.definition === "string" &&
+            (data.proposal.previous == null ||
+              typeof data.proposal.previous.definition === "string"))) &&
         typeof data.truncated === "boolean";
 }
 
@@ -469,6 +563,26 @@ export function Workspace({
                   Outcome unconfirmed. This request may still be running. Reopen
                   to check for a result.
                 </p>
+              )}
+              {view.type === "TABLE" && (
+                <Learning
+                  latest={view.version === view.latestVersion}
+                  answer={view}
+                  decide={(decision) =>
+                    void request(
+                      endpoint +
+                        "/" +
+                        encodeURIComponent(view.id) +
+                        "/glossary",
+                      onExpired,
+                      {
+                        body: { expectedVersion: view.version, decision },
+                        text: view.question,
+                        token: csrfToken,
+                      },
+                    )
+                  }
+                />
               )}
               {(view.type === "TABLE" || view.type === "DEFINITION") && (
                 <Results key={view.id + view.version} answer={view} />

@@ -35,6 +35,20 @@ class QuestionController {
     return service.submit(id, version.asInt(), edit ? body.path("question").asString() : null);
   }
 
+  @PostMapping("/{id}/glossary")
+  QuestionService.Version decide(@PathVariable UUID id, @RequestBody JsonNode body) {
+    var version = body.path("expectedVersion");
+    var action = body.path("decision");
+    if (body.size() == 2 && version.isInt() && version.asInt() > 0 && action.isString()) {
+      for (var decision : QuestionService.Decision.values()) {
+        if (decision.name().equals(action.asString()))
+          return service.decide(id, version.asInt(), decision);
+      }
+    }
+    throw new QuestionService.Failure(
+        HttpStatus.BAD_REQUEST, "Supply the current version and a glossary decision.");
+  }
+
   @GetMapping
   QuestionService.History history(@RequestParam(required = false) UUID cursor) {
     return service.history(cursor);

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.meetmehta.insightflow.execution.api.QueryExecutor;
 import com.meetmehta.insightflow.generation.api.SqlGenerator;
 import com.meetmehta.insightflow.glossary.api.GlossaryLookup.Definition;
+import com.meetmehta.insightflow.glossary.api.GlossaryWriter;
 import com.meetmehta.insightflow.identity.api.Access;
 import com.meetmehta.insightflow.validation.api.SqlValidator;
 import java.time.Instant;
@@ -21,6 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 class QuestionService {
   private final TransactionTemplate transactions;
   private final Access access;
+  private final GlossaryWriter glossary;
   private final SqlGenerator generator;
   private final SqlValidator validator;
   private final QueryExecutor executor;
@@ -30,6 +32,7 @@ class QuestionService {
   QuestionService(
       TransactionTemplate transactions,
       Access access,
+      GlossaryWriter glossary,
       SqlGenerator generator,
       SqlValidator validator,
       QueryExecutor executor,
@@ -37,6 +40,7 @@ class QuestionService {
       ObjectMapper json) {
     this.transactions = transactions;
     this.access = access;
+    this.glossary = glossary;
     this.generator = generator;
     this.validator = validator;
     this.executor = executor;
@@ -49,7 +53,14 @@ class QuestionService {
   record Notice(UUID id, String question, Kind type, String clarification, String detail)
       implements Result {}
 
-  record Version(int version, int latestVersion, @JsonUnwrapped Result result) {}
+  enum Decision {
+    USE_ONCE,
+    ADD,
+    REPLACE
+  }
+
+  record Version(
+      int version, int latestVersion, String glossaryDecision, @JsonUnwrapped Result result) {}
 
   private record Attempt(UUID id, int version, String question) {}
 
@@ -74,7 +85,9 @@ class QuestionService {
       List<String> assumptions,
       List<QueryExecutor.Column> columns,
       List<List<String>> rows,
-      Boolean truncated)
+      Boolean truncated,
+      List<String> clarificationPoints,
+      GlossaryWriter.Proposal proposal)
       implements Result {
     Answer {
       // F010 snapshots predate glossary retrieval.
@@ -135,15 +148,11 @@ class QuestionService {
     if (result instanceof Answer answer)
       finish(owner, attempt, answer.type(), json.writeValueAsString(answer), null);
     else finish(owner, attempt, Kind.CLARIFICATION, null, ((Notice) result).clarification());
-    return new Version(attempt.version(), attempt.version(), result);
+    return new Version(attempt.version(), attempt.version(), null, result);
   }
 
   private Attempt begin(UUID owner, UUID id, int expected, String question) {
-    if (db.queryForList(
-            "SELECT id FROM membership WHERE id=? AND active AND analyst FOR UPDATE",
-            UUID.class,
-            owner)
-        .isEmpty()) throw new AccessDeniedException("Access expired");
+    lockAnalyst(owner);
     if (id == null) {
       id = UUID.randomUUID();
       db.update("INSERT INTO conversation (id,owner_id,latest_version) VALUES (?,?,1)", id, owner);
@@ -187,6 +196,54 @@ class QuestionService {
     return attempt;
   }
 
+  private void lockAnalyst(UUID owner) {
+    if (db.queryForList(
+            "SELECT id FROM membership WHERE id=? AND active AND analyst FOR UPDATE",
+            UUID.class,
+            owner)
+        .isEmpty()) throw new AccessDeniedException("Access expired");
+  }
+
+  Version decide(UUID id, int expected, Decision decision) {
+    UUID owner = access.requireAnalyst();
+    try {
+      return transactions.execute(
+          tx -> {
+            // Serialize with retirement, edits, retries and competing decisions.
+            lockAnalyst(owner);
+            Version current = read(id, null);
+            if (current.version() != expected
+                || current.glossaryDecision() != null
+                || !(current.result() instanceof Answer answer)
+                || answer.proposal() == null)
+              throw new Failure(
+                  HttpStatus.CONFLICT, "This offer is unavailable. Reopen the conversation.");
+            var proposal = answer.proposal();
+            if (decision != Decision.USE_ONCE) {
+              if ((proposal.previous() == null) != (decision == Decision.ADD))
+                throw new Failure(HttpStatus.BAD_REQUEST, "Review the proposed glossary change.");
+              glossary.confirm(proposal);
+            }
+            int changed =
+                db.update(
+                    """
+          UPDATE answer_history SET glossary_decision=?
+          WHERE owner_id=? AND conversation_id=? AND version=? AND glossary_decision IS NULL
+          """,
+                    decision.name(),
+                    owner,
+                    id,
+                    expected);
+            if (changed != 1) throw new Failure(HttpStatus.CONFLICT, "Reopen the conversation.");
+            return new Version(expected, expected, decision.name(), answer);
+          });
+    } catch (GlossaryWriter.Changed conflict) {
+      throw new Failure(
+          HttpStatus.CONFLICT,
+          "The glossary changed. Retry the question to review the latest wording.");
+    }
+  }
+
   private Result calculate(UUID id, String question) {
     var generated = generator.generate(question.strip());
     if (generated instanceof SqlGenerator.Clarification followUp) {
@@ -198,6 +255,8 @@ class QuestionService {
           question.strip(),
           Kind.DEFINITION,
           meaning.definitions(),
+          null,
+          null,
           null,
           null,
           null,
@@ -246,7 +305,9 @@ class QuestionService {
         candidate.assumptions(),
         table.columns(),
         rows,
-        table.truncated());
+        table.truncated(),
+        candidate.clarificationPoints(),
+        candidate.proposal());
   }
 
   private void finish(UUID owner, Attempt attempt, Kind kind, String snapshot, String message) {
@@ -320,7 +381,7 @@ class QuestionService {
     return db
         .query(
             """
-          SELECT h.version,c.latest_version,h.question,h.answer_type,h.message,h.snapshot
+          SELECT h.version,c.latest_version,h.question,h.answer_type,h.message,h.snapshot,h.glossary_decision
           FROM conversation c JOIN answer_history h ON h.conversation_id=c.id
           WHERE c.owner_id=? AND c.id=? AND h.version=coalesce(?,c.latest_version)
           """,
@@ -336,7 +397,11 @@ class QuestionService {
                     case FAILED, UNCONFIRMED ->
                         new Notice(id, rs.getString("question"), type, null, message);
                   };
-              return new Version(rs.getInt("version"), rs.getInt("latest_version"), result);
+              return new Version(
+                  rs.getInt("version"),
+                  rs.getInt("latest_version"),
+                  rs.getString("glossary_decision"),
+                  result);
             },
             owner,
             id,

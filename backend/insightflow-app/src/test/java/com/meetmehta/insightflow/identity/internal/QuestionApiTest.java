@@ -479,4 +479,123 @@ class QuestionApiTest extends DatabaseTest {
       verifyNoInteractions(gateway);
     }
   }
+
+  private String offer() throws Exception {
+    reply(
+        LATEST.replace(
+            "\"assumptions\"",
+            """
+        "rule":{"term":"Latest","definition":"Placement time"},
+        "clarificationPoints":["Consider payment time instead."],"assumptions"
+        """));
+    String result =
+        ask("Latest means Placement time. Show the latest five orders.")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.clarificationPoints[0]").value("Consider payment time instead."))
+            .andExpect(jsonPath("$.proposal.definition").value("Placement time"))
+            .andExpect(jsonPath("$.rows.length()").value(5))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    return PATH + "/" + json.readTree(result).path("id").asString();
+  }
+
+  private ResultActions decide(String url, RequestPostProcessor actor, String action)
+      throws Exception {
+    return mvc.perform(
+        post(url + "/glossary")
+            .with(actor)
+            .with(csrf())
+            .contentType("application/json")
+            .content(json.writeValueAsString(Map.of("expectedVersion", 1, "decision", action))));
+  }
+
+  @Test
+  void onlyOwnerCanPublishReviewedWordingOnceAndOthersCanUseIt() throws Exception {
+    String url = offer();
+    var bob = login("bob", "bob");
+    decide(url, bob, "ADD").andExpect(status().isNotFound());
+    decide(url, owner, "REPLACE").andExpect(status().isBadRequest());
+    assertThat(db.queryForObject("SELECT count(*) FROM glossary_term", Integer.class)).isZero();
+    decide(url, owner, "ADD")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.glossaryDecision").value("ADD"));
+    decide(url, owner, "ADD").andExpect(status().isConflict());
+    mvc.perform(get(url).with(owner)).andExpect(jsonPath("$.glossaryDecision").value("ADD"));
+    reply(
+        """
+      {"type":"DEFINITION","usedRefs":["d1"]}
+      """);
+    mvc.perform(
+            post(PATH)
+                .with(bob)
+                .with(csrf())
+                .contentType("application/json")
+                .content(
+                    """
+      {"question":"What does Latest mean?"}
+      """))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.definitions[0].definition").value("Placement time"));
+  }
+
+  @Test
+  void useOnceSurvivesRefreshAndNeverChangesSharedWording() throws Exception {
+    term("Latest", "Payment time");
+    String url = offer();
+    decide(url, owner, "USE_ONCE").andExpect(status().isOk());
+    mvc.perform(get(url).with(owner)).andExpect(jsonPath("$.glossaryDecision").value("USE_ONCE"));
+    decide(url, owner, "REPLACE").andExpect(status().isConflict());
+    assertThat(db.queryForObject("SELECT definition FROM glossary_term", String.class))
+        .isEqualTo("Payment time");
+  }
+
+  @Test
+  void replacementPreservesTheExactPreviewAndPriorEvidence() throws Exception {
+    term("Latest", "Payment time");
+    String url = offer();
+    mvc.perform(get(url).with(owner))
+        .andExpect(jsonPath("$.proposal.previous.definition").value("Payment time"));
+    decide(url, owner, "REPLACE").andExpect(status().isOk());
+    assertThat(db.queryForObject("SELECT definition FROM glossary_term", String.class))
+        .isEqualTo("Placement time");
+    mvc.perform(get(url).with(owner))
+        .andExpect(jsonPath("$.proposal.previous.definition").value("Payment time"));
+  }
+
+  @Test
+  void interveningGlossaryEditRequiresFreshReview() throws Exception {
+    term("Latest", "Payment time");
+    String url = offer();
+    db.update("UPDATE glossary_term SET definition='Shipment time',version=version+1");
+    decide(url, owner, "REPLACE").andExpect(status().isConflict());
+    assertThat(db.queryForObject("SELECT definition FROM glossary_term", String.class))
+        .isEqualTo("Shipment time");
+  }
+
+  @Test
+  void revisedQuestionInvalidatesEarlierOffer() throws Exception {
+    String url = offer();
+    reply(LATEST);
+    revise(url, owner, "{\"expectedVersion\":1,\"question\":\"Orders\"}")
+        .andExpect(status().isOk());
+    decide(url, owner, "ADD").andExpect(status().isConflict());
+    assertThat(db.queryForObject("SELECT count(*) FROM glossary_term", Integer.class)).isZero();
+  }
+
+  @Test
+  void concurrentCreationCannotTurnAnAdditionIntoAnOverwrite() throws Exception {
+    String url = offer();
+    term("LATEST", "Payment time");
+    decide(url, owner, "ADD").andExpect(status().isConflict());
+  }
+
+  @Test
+  void retirementRevokesPendingConfirmation() throws Exception {
+    String url = offer();
+    db.update("UPDATE membership SET active=false WHERE subject='alice'");
+    entities.clear();
+    decide(url, owner, "ADD").andExpect(status().isUnauthorized());
+    assertThat(db.queryForObject("SELECT count(*) FROM glossary_term", Integer.class)).isZero();
+  }
 }

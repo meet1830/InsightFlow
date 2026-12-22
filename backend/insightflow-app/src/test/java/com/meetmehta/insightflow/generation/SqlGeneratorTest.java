@@ -51,7 +51,7 @@ class SqlGeneratorTest extends GeminiFixture {
     var candidate = (Candidate) generator.generate("Latest five orders");
     assertThat(candidate.sql()).endsWith("ORDER BY placed_at DESC, id DESC LIMIT ?");
     assertThat(candidate.parameters()).containsExactly(new Parameter(Parameter.Type.INTEGER, 5));
-    assertThat(candidate.metadata().version()).isEqualTo("sql-generation-v2");
+    assertThat(candidate.metadata().version()).isEqualTo("sql-generation-v3");
     assertThat(request)
         .contains("Latest five orders", "sentinel-comment", "orders_pkey", "timestamptz");
     var json = new tools.jackson.databind.json.JsonMapper();
@@ -89,11 +89,11 @@ class SqlGeneratorTest extends GeminiFixture {
   void returnsOnlyClarification() {
     reply(
         """
-      {"type":"CLARIFICATION","question":"Units or distinct orders?"}
+      {"type":"CLARIFICATION","question":"How do you define a valuable customer?"}
       """,
         true);
-    assertThat(((Clarification) generator.generate("Most ordered products")).question())
-        .isEqualTo("Units or distinct orders?");
+    assertThat(((Clarification) generator.generate("List valuable customers")).question())
+        .isEqualTo("How do you define a valuable customer?");
   }
 
   @ParameterizedTest
@@ -145,7 +145,7 @@ class SqlGeneratorTest extends GeminiFixture {
   private void failsOnce(Reason reason) {
     var failure = (ModelFailure) generator.generate("Latest orders");
     assertThat(failure.reason()).isEqualTo(reason);
-    assertThat(failure.metadata().version()).isEqualTo("sql-generation-v2");
+    assertThat(failure.metadata().version()).isEqualTo("sql-generation-v3");
     assertThat(calls.get()).isOne();
   }
 
@@ -166,5 +166,31 @@ class SqlGeneratorTest extends GeminiFixture {
     assertThat(generator.generate("orders")).isEqualTo(InputFailure.EMPTY_SCHEMA);
     assertThat(generator.generate("orders")).isEqualTo(InputFailure.SCHEMA_UNAVAILABLE);
     assertThat(calls.get()).isZero();
+  }
+
+  @Test
+  void inventedDefinitionCannotBecomeAnOffer() {
+    reply(
+        """
+      {"type":"SQL","usedRefs":[],"sql":"SELECT id FROM public.orders",
+      "parameters":[],"assumptions":["Paid only"],"rule":{"term":"orders","definition":"Paid only"}}
+      """,
+        true);
+    var candidate = (Candidate) generator.generate("List orders");
+    assertThat(candidate.proposal()).isNull();
+  }
+
+  @Test
+  void materialAmbiguityCanReturnAProvisionalRankingWithoutAProposal() {
+    reply(
+        """
+      {"type":"SQL","usedRefs":[],"sql":"SELECT id FROM public.orders ORDER BY placed_at DESC, id DESC",
+       "parameters":[],"assumptions":["Latest by placement time"],"clarificationPoints":["Payment time can change the order."]}
+      """,
+        true);
+    var candidate = (Candidate) generator.generate("Show latest orders");
+    assertThat(candidate.clarificationPoints())
+        .containsExactly("Payment time can change the order.");
+    assertThat(candidate.proposal()).isNull();
   }
 }

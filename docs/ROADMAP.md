@@ -38,11 +38,11 @@ Make answers understandable, reusable and privately accessible. Shared learning 
 | F011 Shared glossary | R5 | — | Analysts can search, create, edit and delete terms on a dedicated screen. Show author and time of the latest change. Prevent silent overwrites from stale edits. |
 | F012 Definition retrieval | R3, R5 | F011 | Answer definition questions and use current terms in calculations. List the wording actually used. Verify a changed term affects a new answer and an unrelated lookup needs no term. |
 | F013 Private history | R1, R4, R5 | F012 | Start a conversation, retry and edit it under one ID. Reopen earlier versions with original SQL, rows, assumptions and definition wording after a glossary change. Retain failures and clarifications. Another analyst cannot read or revise it. |
-| F014 Clarification and learning in chat | R3, R4, R5 | F012, F013 | Clarify material ambiguity and resume an incomplete request after refresh. Offer exact wording for shared additions or replacements. Verify “use once” leaves shared knowledge unchanged and confirmation benefits another analyst. |
+| F014 Clarification and learning in chat | R3, R4, R5 | F012, F013 | Answer with visible assumptions and alternatives. Block only when essential context is missing. Resume via Edit after refresh. Offer exact wording for shared additions or replacements. Verify “use once” leaves shared knowledge unchanged and confirmation benefits another analyst. |
 | F015 Analytical correctness | R3, R5 | F014 | Demonstrate joins, annual grouping, ratios and rankings without question-specific templates. Check refunds, duplicate joins, stable ties, zero denominators and date boundaries against independent calculations. |
 | F016 Charts and evidence | R3, R4 | F013, F015 | Show useful charts with units and exact periods, alongside the table, SQL and limitations. Fall back to the table for unsuitable shapes. Verify empty and truncated results cannot mislead. |
 
-**Demonstrate** the four analyst questions in [section 6](REQUIREMENTS.md#6-release-rehearsal). Clarify “most ordered”, save a definition from chat, edit it on the glossary screen and reopen the earlier answer.
+**Demonstrate** the four analyst questions in [section 6](REQUIREMENTS.md#6-release-rehearsal). Explain the interpretation of “most ordered”, save a definition from chat, edit it on the glossary screen and reopen the earlier answer.
 
 ## M3 · Investigate and revise
 
@@ -54,7 +54,7 @@ Move from individual questions to an investigation whose next step depends on me
 | F018 SQL correction | R3, R4 | F017 | Repair correctable mistakes using sanitized feedback and revalidate every replacement. Stop repeated failures, never retry denials and count repairs against the investigation budget. |
 | F019 Adaptive investigation | R3, R4 | F018 | Check a business premise and choose dependent queries from intermediate results. Ask before expanding the objective. Stop on insufficient evidence or budget exhaustion. A simple detail request stays simple. |
 | F020 Evidence-backed findings | R4, R5 | F019 | Link numerical claims to results. Show definitions, assumptions, limitations and failed checks. Separate hypotheses from findings. Withhold marketing attribution data and verify that the answer avoids unsupported causal claims. |
-| F021 Conversational reanalysis | R4, R5 | F020 | Carry forward unaffected context, rerun affected calculations and explain changes. Use the latest terms on both sides of comparisons. Exercise stale tabs, independent threads and an explicit change of region. |
+| F021 Conversational reanalysis | R4, R5 | F020 | Support direct replies to clarifications. Carry forward unaffected context, rerun affected calculations and explain changes. Use the latest terms on both sides of comparisons. Exercise stale tabs, independent threads and an explicit change of region. |
 | F022 AI evaluation | R3, R4, R5 | F021 | Run a repeatable benchmark covering unseen questions, corrections, clarification and denial. Score correctness separately from execution success. Report conditions and failures, separating fixtures from live calls. |
 
 **Demonstrate** the founder's revenue question with two different causes. Show different follow-up queries, a cancellation and a revised comparison using an updated shared definition.
