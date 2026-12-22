@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 
+import { Glossary } from "./Glossary";
 import { Team } from "./Team";
 import { Workspace } from "./Workspace";
 
@@ -29,6 +30,49 @@ async function currentSession(signal: AbortSignal): Promise<Session | null> {
     throw new Error("Invalid session");
   }
   return data;
+}
+
+function AnalystViews({
+  session,
+  onExpired,
+}: {
+  session: Session;
+  onExpired: () => void;
+}) {
+  const [glossary, setGlossary] = useState(false);
+  const [opened, setOpened] = useState(false);
+  const props = { csrfToken: session.csrfToken, onExpired };
+  return (
+    <>
+      <nav aria-label="Analyst tools" className="flex gap-2">
+        <Button
+          className="aria-pressed:ring-2 aria-pressed:ring-offset-2"
+          aria-pressed={!glossary}
+          onClick={() => setGlossary(false)}
+        >
+          Workspace
+        </Button>
+        <Button
+          className="aria-pressed:ring-2 aria-pressed:ring-offset-2"
+          aria-pressed={glossary}
+          onClick={() => {
+            setOpened(true);
+            setGlossary(true);
+          }}
+        >
+          Shared glossary
+        </Button>
+      </nav>
+      <div hidden={glossary}>
+        <Workspace {...props} />
+      </div>
+      {opened && (
+        <div hidden={!glossary}>
+          <Glossary {...props} />
+        </div>
+      )}
+    </>
+  );
 }
 
 export function Account() {
@@ -110,9 +154,9 @@ export function Account() {
             <Button type="submit">Sign out</Button>
           </form>
           {session.analyst && (
-            <Workspace
-              key={"workspace-" + session.id}
-              csrfToken={session.csrfToken}
+            <AnalystViews
+              key={session.id}
+              session={session}
               onExpired={expire}
             />
           )}
