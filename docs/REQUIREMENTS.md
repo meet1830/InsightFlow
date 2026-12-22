@@ -44,7 +44,7 @@ Start with one Indian e-commerce company, one relational analytics source and on
 
 ### R3 · Answer a question using generated SQL
 
-- Accept a plain-language objective, context and constraints. Clarify ambiguities that could change the decision. State reasonable assumptions and proceed otherwise.
+- Accept a plain-language objective, context and constraints. Proceed under defensible assumptions, show them and highlight alternatives that could change the decision. Ask before running SQL only when essential information prevents a meaningful answer. Use Edit until F021 adds conversational replies.
 - Generate SQL for detail rows, filtering, ordering, joins, grouping, aggregates, ratios, rankings and time comparisons. Bind data values where applicable. Validate every query before execution, including corrections.
 - Enforce read-only access in the database and application. Reject writes, unsupported statements and unsafe operations. Apply a **30-second timeout and 10,000 returned rows per query**. Mark truncated results and never present a partial calculation as complete.
 - Show a table for arbitrary result columns and a chart when helpful. Keep empty results distinct from zero. Let the analyst inspect SQL, dates, units, filters and calculations.
@@ -69,7 +69,7 @@ Keep context bounded and isolated by conversation, including unanswered clarific
 
 - Every analyst can search, add, edit and delete terms on a dedicated screen. A term and plain-language definition are sufficient for authoring. Show who last changed it and when. [F011](features/F011-shared-glossary.md) uses stable system-generated aliases, case-insensitive literal search across both fields, unique trimmed names ignoring case and version checks on edits and deletes.
 - [F012](features/F012-definition-retrieval.md) matches complete term names, ignoring case and normalizing whitespace. Resolve model references against the request’s glossary snapshot. Return exact wording for definition questions without executing generated SQL. Include cited wording with table answers.
-- In chat, offer to save reusable corrections. Show the exact wording and any definition being replaced. Save only on confirmation. A one-off instruction stays local.
+- After answering, offer to save reusable analyst-supplied corrections. Never propose model assumptions. Show the exact wording and any definition being replaced. Save only on confirmation. A one-off instruction stays local.
 - Use the latest shared definitions automatically on every new analysis, including follow-ups. Apply the same definitions to both sides of a comparison. No approval prompt for a changed definition.
 - **Every analysis response lists each term actually used and its definition, assumptions and limitations.** Preserve that wording with the answer. Treat shared text as business context with no authority to change execution or access rules.
 
@@ -88,7 +88,7 @@ The four development milestones are cumulative. Section 2 defines the required b
 | Milestone | Scope added | Demonstration | What to learn |
 | --- | --- | --- | --- |
 | 1. Ask and verify | Project foundation, R1 and R2, plus the first R3 workflow from chat through Spring AI, SQL validation and read-only execution to a dynamic table | Sign in, submit “Latest five orders”, inspect generated SQL and rows. Discover a new column automatically. Deny a write. Remove the user during a session. | Spring Security, service boundaries, JDBC, metadata, model integration and database permissions |
-| 2. Explain and remember | R3 clarifications, assumptions, joins, calculations, charts and correctness checks, R4 private history and R5 shared knowledge | Clarify “most ordered”, rank products, display a chart, save a definition from chat and edit it on the glossary screen. Reopen the answer privately. | Joins, aggregation, transactions, concurrent edits, retrieval and API contracts |
+| 2. Explain and remember | R3 clarifications, assumptions, joins, calculations, charts and correctness checks, R4 private history and R5 shared knowledge | Explain the interpretation of “most ordered”, rank products, display a chart, save a definition from chat and edit it on the glossary screen. Reopen the answer privately. | Joins, aggregation, transactions, concurrent edits, retrieval and API contracts |
 | 3. Investigate and revise | R3 bounded SQL correction and the rest of R4, including dependent queries, progress, cancellation, follow-ups and AI quality evaluation | Investigate the founder's question, adapt to findings, cancel a run, then revise a completed analysis and compare periods. | Spring AI orchestration, bounded concurrency, streaming, cancellation and evaluation |
 | 4. Deliver and verify | R6 report generation and delivery, integrated failure and load tests, deployment and demo documentation | Download and email the report. Exercise failures, concurrent analysts and restart recovery. Reproduce the complete demo from a clean setup. | Durable work, idempotency, integration testing, deployment and performance diagnosis |
 
@@ -163,7 +163,7 @@ Use a versioned, reproducible seed with customers, products, categories, orders,
 | Latest five orders | Up to five rows with a stable ordering, for example placement time then order ID descending. No glossary dependency. |
 | Annual net revenue in Maharashtra for the last couple of years | Resolve calendar versus rolling years, display boundaries and reuse the revenue definition with annual grouping. |
 | Average order value in Maharashtra for the last six months | Retrieve AOV or confirm a proposed calculation, eligible orders, refund handling, period and zero denominator. Offer to save a reusable definition. |
-| Top five most ordered products in Maharashtra in the last year | Clarify units versus distinct orders and eligibility. Join through items and regions, return ID, name and measure with deterministic ties. |
+| Top five most ordered products in Maharashtra in the last year | Show the assumed measure and eligibility and flag units versus distinct orders. Join through items and regions, return ID, name and measure with deterministic ties. |
 
 Include two reference cases. For monthly net revenue, aggregate captures and settled refunds separately per completed order before joining, subtract refunds and attribute to order month. Compare June–November 2026 with 2025. November Maharashtra values are ₹240.50 and ₹550 respectively. For category unit return rate, divide settled returned units by purchased units for completed orders, omit zero denominators and rank unrounded rates descending then category ID ascending. These are fixture definitions, editable as business knowledge.
 
