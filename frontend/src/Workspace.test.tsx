@@ -6,6 +6,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { Workspace } from "./Workspace";
 import { Account } from "./Account";
@@ -417,4 +418,89 @@ it("keeps the result visible on a conflict and hides actions on an old version",
   ask();
   expect(await screen.findByText("Latest — Placement time")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Add to glossary" })).toBeNull();
+});
+
+vi.mock("./renderChart", () => ({ renderChart: vi.fn() }));
+const series = {
+  ...answer,
+  columns: [
+    { label: "month", postgresType: "date" },
+    { label: "sales_inr", postgresType: "numeric" },
+  ],
+  rows: [
+    ["2026-02-01", "0"],
+    ["2026-01-01", "12.30"],
+  ],
+  chart: {
+    dimension: 0,
+    measure: 1,
+    types: ["LINE", "BAR"],
+    reverseLine: true,
+  },
+};
+
+it("switches charts above the unchanged table and keeps exact values in both orders", async () => {
+  const { renderChart } = await import("./renderChart");
+  const dispose = vi.fn();
+  vi.mocked(renderChart).mockReturnValue(dispose);
+  const { fetch } = open();
+  fetch.mockResolvedValueOnce(Response.json(series));
+  ask();
+  const table = await screen.findByRole("table");
+  expect(screen.getByText("sales inr by month")).toBeVisible();
+  expect(screen.getByText(/SQL date parameters/)).toHaveTextContent(
+    "2026-11-01T00:00:00+05:30",
+  );
+  const jan = { label: "2026-01-01", exact: "12.30" },
+    feb = { label: "2026-02-01", exact: "0" };
+  await waitFor(() =>
+    expect(renderChart).toHaveBeenCalledWith(
+      expect.anything(),
+      "LINE",
+      [jan, feb],
+      expect.any(Function),
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Bar" }));
+  await waitFor(() =>
+    expect(renderChart).toHaveBeenCalledWith(
+      expect.anything(),
+      "BAR",
+      [feb, jan],
+      expect.any(Function),
+    ),
+  );
+  expect(dispose).toHaveBeenCalledOnce();
+  expect(screen.getByRole("table")).toBe(table);
+  expect(table).toHaveTextContent(/2026-02-01.*2026-01-01.*12.30/);
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
+it("retains the table and SQL when rendering fails", async () => {
+  const { renderChart } = await import("./renderChart");
+  vi.mocked(renderChart)
+    .mockClear()
+    .mockImplementationOnce(() => {
+      throw new Error("renderer unavailable");
+    });
+  const { fetch } = open();
+  fetch.mockResolvedValueOnce(Response.json(series));
+  ask();
+  await waitFor(() => expect(renderChart).toHaveBeenCalledOnce());
+  expect(screen.queryByRole("figure")).toBeNull();
+  expect(screen.getByRole("table")).toBeVisible();
+  fireEvent.click(screen.getByText("SQL, dates and filters"));
+  expect(screen.getByText(answer.sql)).toBeVisible();
+});
+
+it.each([
+  { ...series, truncated: true },
+  { ...series, chart: { ...series.chart, measure: 99 } },
+  { ...series, chart: undefined },
+])("skips unavailable charts while preserving saved rows", async (result) => {
+  const { fetch } = open();
+  fetch.mockResolvedValueOnce(Response.json(result));
+  ask();
+  expect(await screen.findByText("12.30")).toBeVisible();
+  expect(screen.queryByRole("figure")).toBeNull();
 });

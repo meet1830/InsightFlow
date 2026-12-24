@@ -329,6 +329,7 @@ class QuestionApiTest extends DatabaseTest {
         ask()
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.truncated").value(true))
+            .andExpect(jsonPath("$.chart").doesNotExist())
             .andExpect(jsonPath("$.rows.length()").value(10000));
         admin.execute("ALTER TABLE workspace_sample DROP COLUMN new_value");
         ask().andExpect(status().is(422));
@@ -802,6 +803,7 @@ class QuestionApiTest extends DatabaseTest {
       ask("Show monthly net revenue in Maharashtra for June through November in both 2025 and 2026.")
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.rows.length()").value(12))
+          .andExpect(jsonPath("$.chart.types", org.hamcrest.Matchers.contains("BAR")))
           .andExpect(jsonPath("$.rows[5][1]").value("550.00"))
           .andExpect(jsonPath("$.rows[11][1]").value("240.50"));
     }
@@ -868,6 +870,8 @@ class QuestionApiTest extends DatabaseTest {
               ask("Net revenue by "
                       + period
                       + " in Maharashtra for June through November 2025 and 2026")
+                  .andExpect(
+                      jsonPath("$.chart.types[0]").value(period.equals("year") ? "LINE" : "BAR"))
                   .andExpect(jsonPath("$.assumptions[0]").value(assumption))
                   .andExpect(jsonPath("$.parameters[5].value").value("2025-06-01T00:00+05:30"))
                   .andExpect(jsonPath("$.parameters[8].value").value("2026-12-01T00:00+05:30")),
@@ -997,6 +1001,9 @@ class QuestionApiTest extends DatabaseTest {
         verify(gateway).generate(any(), contains(orders));
         mvc.perform(get(url).with(owner).param("version", "1"))
             .andExpect(jsonPath("$.definitions[0].definition").value(units))
+            .andExpect(jsonPath("$.chart.dimension").value(1))
+            .andExpect(jsonPath("$.chart.measure").value(2))
+            .andExpect(jsonPath("$.chart.types[0]").value("BAR"))
             .andExpect(jsonPath("$.rows[0][1]").value("Atlas"))
             .andExpect(jsonPath("$.rows[0][2]").value("8"));
       } finally {

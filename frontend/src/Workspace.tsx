@@ -1,3 +1,4 @@
+import { ResultChart, type Chart } from "./ResultChart";
 import {
   RotateCcw,
   Pencil,
@@ -22,6 +23,7 @@ type Proposal = {
   previous?: Definition | null;
 };
 type TableResult = {
+  chart?: Chart;
   proposal?: Proposal;
   glossaryDecision?: Decision | null;
   clarificationPoints?: string[];
@@ -148,6 +150,9 @@ function Results({ answer }: { answer: Answer }) {
           </>
         ) : null}
       </div>
+      {answer.chart && !answer.truncated && (
+        <ResultChart answer={answer} chart={answer.chart} />
+      )}
       {answer.truncated && (
         <p className="rounded-lg bg-amber-50 p-3 text-amber-900">
           Partial results · Only the first 10,000 rows are shown. Totals from
