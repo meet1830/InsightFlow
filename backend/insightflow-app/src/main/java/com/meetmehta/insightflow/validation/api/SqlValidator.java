@@ -10,6 +10,7 @@ import javax.sql.DataSource;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.statement.select.Select;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
@@ -60,29 +61,44 @@ public final class SqlValidator {
 
   public Outcome validate(Candidate candidate) {
     access.requireAnalyst();
+    String stage = "parse";
     try {
-      if (candidate.sql() == null || candidate.sql().isBlank()) return Rejection.INVALID_SYNTAX;
+      if (candidate.sql() == null || candidate.sql().isBlank())
+        return reject(stage, Rejection.INVALID_SYNTAX);
       String input = candidate.sql().strip();
       if (input.endsWith(";")) input = input.substring(0, input.length() - 1);
+      var bound = SqlText.bindRanges(input, candidate.parameters());
+      input = bound.sql();
       var tokens = SqlText.tokens(input);
       if (!(CCJSqlParserUtil.parse(input, parser -> parser.withTimeOut(1500))
-          instanceof Select select)) return Rejection.UNSUPPORTED_OPERATION;
+          instanceof Select select)) return reject(stage, Rejection.UNSUPPORTED_OPERATION);
+      stage = "catalog";
       var tables = discovery.discover();
-      if (tables.isEmpty()) return Rejection.SCHEMA_UNAVAILABLE;
-      new QueryCheck(tables, candidate.parameters()).check(select);
+      if (tables.isEmpty()) return reject(stage, Rejection.SCHEMA_UNAVAILABLE);
+      stage = "policy";
+      new QueryCheck(tables, bound.parameters()).check(select);
       // Keep the parsed SQL intact. Reject dialect rewrites that lose or change tokens.
+      stage = "roundtrip";
       String sql = select.toString();
       SqlText.require(tokens.equals(SqlText.tokens(sql)));
-      PostgresDescription.check(reader, sql, candidate.parameters());
-      return new ValidatedQuery(sql, candidate.parameters());
+      stage = "describe";
+      PostgresDescription.check(reader, sql, bound.parameters());
+      return new ValidatedQuery(sql, bound.parameters());
     } catch (SQLException failure) {
-      return PostgresDescription.classify(failure.getSQLState());
+      return reject(stage, PostgresDescription.classify(failure.getSQLState()));
     } catch (SchemaDiscovery.Unavailable unavailable) {
-      return Rejection.SCHEMA_UNAVAILABLE;
+      return reject(stage, Rejection.SCHEMA_UNAVAILABLE);
     } catch (SqlText.Denied denied) {
-      return denied.reason;
+      return reject(stage, denied.reason);
     } catch (JSQLParserException | NumberFormatException invalid) {
-      return Rejection.INVALID_SYNTAX;
+      return reject(stage, Rejection.INVALID_SYNTAX);
     }
+  }
+
+  private static Rejection reject(String stage, Rejection reason) {
+    // The request ID is already in MDC. SQL, bindings and parser errors can contain private data.
+    LoggerFactory.getLogger(SqlValidator.class)
+        .info("SQL validation rejected stage={} reason={}", stage, reason);
+    return reason;
   }
 }

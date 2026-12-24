@@ -598,4 +598,410 @@ class QuestionApiTest extends DatabaseTest {
     decide(url, owner, "ADD").andExpect(status().isUnauthorized());
     assertThat(db.queryForObject("SELECT count(*) FROM glossary_term", Integer.class)).isZero();
   }
+
+  @Nested
+  class AnalyticalAnswers {
+    private final JdbcTemplate reader = new JdbcTemplate(analytics);
+
+    private void fixture(String sql) throws Exception {
+      try (var connection =
+              java.sql.DriverManager.getConnection(
+                  analytics.getJdbcUrl(), "insightflow", "test-admin");
+          var statement = connection.createStatement()) {
+        statement.execute("SET ROLE analytics_owner");
+        statement.execute(sql);
+      }
+    }
+
+    private Map<String, Object> parameter(String type, Object value) {
+      return Map.of("type", type, "value", value);
+    }
+
+    @SafeVarargs
+    private final void candidate(String sql, String assumption, Map<String, Object>... parameters) {
+      reply(
+          json.writeValueAsString(
+              Map.of(
+                  "type",
+                  "SQL",
+                  "usedRefs",
+                  List.of("d1"),
+                  "sql",
+                  sql,
+                  "parameters",
+                  parameters,
+                  "assumptions",
+                  List.of(assumption))));
+    }
+
+    private List<List<String>> reference(String sql) {
+      return reader.query(
+          sql,
+          (rs, index) -> {
+            List<String> row = new ArrayList<>();
+            for (int column = 1; column <= rs.getMetaData().getColumnCount(); column++)
+              row.add(rs.getObject(column).toString());
+            return row;
+          });
+    }
+
+    private String compare(ResultActions answer, String definition, List<List<String>> expected)
+        throws Exception {
+      String body =
+          answer
+              .andExpect(status().isOk())
+              .andExpect(jsonPath("$.type").value("TABLE"))
+              .andExpect(jsonPath("$.definitions[0].definition").value(definition))
+              .andReturn()
+              .getResponse()
+              .getContentAsString();
+      var result = json.readTree(body);
+      assertThat(result.path("rows")).isEqualTo(json.valueToTree(expected));
+      return result.path("id").asString();
+    }
+
+    @Test
+    void suppliesDeclaredPaymentChoicesAndDisplaysTheAssumedMapping() throws Exception {
+      reply(
+          """
+        {"type":"SQL","question":"Give successful payments","usedRefs":[],"sql":"SELECT id FROM public.payments WHERE status=:paymentStatus ORDER BY id",
+        "parameters":[{"name":"paymentStatus","type":"TEXT","value":"captured"}],
+        "assumptions":["Successful means captured."]}
+        """);
+      ask("Give successful payments")
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.assumptions[0]").value("Successful means captured."))
+          .andExpect(jsonPath("$.parameters[0].value").value("captured"))
+          .andExpect(jsonPath("$.rows.length()").value(16))
+          .andExpect(
+              jsonPath(
+                  "$.rows[*][0]", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("14"))));
+      verify(gateway)
+          .generate(
+              argThat(p -> p.instructions().contains("allowedValues")),
+              contains("\"allowedValues\":[\"captured\",\"failed\"]"));
+    }
+
+    @Test
+    void canOfferDeclaredChoicesWhenTheRequestedStatusIsUnclear() throws Exception {
+      reply(
+          """
+        {"type":"CLARIFICATION","question":"Do you mean captured or failed payments?"}
+        """);
+      ask("Show payments with the other status")
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.clarification").value("Do you mean captured or failed payments?"))
+          .andExpect(jsonPath("$.sql").doesNotExist())
+          .andExpect(jsonPath("$.rows").doesNotExist());
+      verify(gateway).generate(any(), contains("\"allowedValues\":[\"captured\",\"failed\"]"));
+    }
+
+    private static final String NET_PER_ORDER =
+        """
+        WITH paid AS (SELECT order_id,sum(amount) AS amount FROM public.payments WHERE status=? GROUP BY order_id),
+        refunded AS (SELECT i.order_id,sum(r.refund) AS amount FROM public."returns" r
+          JOIN public.order_items i ON i.id=r.item_id WHERE r.status=? GROUP BY i.order_id),
+        net AS (SELECT o.id,timezone(?,o.placed_at) AS local_time,p.amount-coalesce(r.amount,0) AS revenue
+          FROM public.orders o JOIN public.regions g ON o.region_id=g.id
+          JOIN paid p ON p.order_id=o.id LEFT JOIN refunded r ON r.order_id=o.id
+          WHERE o.status=? AND g.state=?)
+        """;
+
+    private void netRevenueCandidate(String calculation, String start, String end) {
+      term("Net revenue", "Captured payments less settled refunds on completed orders.");
+      candidate(
+          NET_PER_ORDER + calculation,
+          "Completed orders in Asia/Kolkata, INR",
+          parameter("TEXT", "captured"),
+          parameter("TEXT", "settled"),
+          parameter("TEXT", "Asia/Kolkata"),
+          parameter("TEXT", "completed"),
+          parameter("TEXT", "Maharashtra"),
+          parameter("TEXT", start),
+          parameter("TEXT", end));
+    }
+
+    @Test
+    void comparesNovemberTotalsUsingTheEarlierMonthAsPercentageBase() throws Exception {
+      netRevenueCandidate(
+          """
+        , totals AS (SELECT sum(revenue) FILTER (WHERE to_char(local_time,'YYYY-MM')=?) AS prior_net,
+          sum(revenue) FILTER (WHERE to_char(local_time,'YYYY-MM')=?) AS current_net FROM net)
+        SELECT prior_net,current_net,current_net-prior_net AS change_amount,
+          round(100*(current_net-prior_net)/nullif(prior_net,0),2) AS percentage FROM totals
+        """,
+          "2025-11",
+          "2026-11");
+      ask("Compare net revenue in Maharashtra between November 2025 and November 2026. Show both figures, absolute and percentage changes.")
+          .andExpect(status().isOk())
+          .andExpect(
+              jsonPath(
+                  "$.rows[0]",
+                  org.hamcrest.Matchers.contains("550.00", "240.50", "-309.50", "-56.27")));
+      verify(gateway)
+          .generate(
+              argThat(p -> p.instructions().contains("Apply relevant definitions")),
+              contains("settled refunds"));
+    }
+
+    @Test
+    void averagesAcrossCompletedOrdersWithoutNeedingOutputColumnHints() throws Exception {
+      netRevenueCandidate(
+          """
+        SELECT round(sum(revenue)/nullif(count(*),0),2) AS aov FROM net
+        WHERE to_char(local_time,'YYYY-MM') BETWEEN ? AND ?
+        """,
+          "2026-06",
+          "2026-11");
+      ask("Calculate the average order value in Maharashtra from June through November 2026 by dividing net revenue by the number of completed orders.")
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.rows[0][0]").value("123.42"));
+    }
+
+    @Test
+    void replaysMonthlyQueryWithLiteralZoneAndOutOfOrderNamedFilters() throws Exception {
+      String definition =
+          "Captured payments less settled refunds per completed order, attributed to order date in Asia/Kolkata, in INR.";
+      term("Net revenue", definition);
+      candidate(
+          """
+            SELECT date_trunc('month', timezone('Asia/Kolkata', o.placed_at)) AS month, COALESCE(SUM(p.amount), 0.00) - COALESCE(SUM(r.refund), 0.00) AS net_revenue
+            FROM public."orders" AS o
+            INNER JOIN public."regions" AS rg ON o.region_id = rg.id
+            LEFT JOIN (SELECT order_id, SUM(amount) AS amount
+            FROM public."payments"
+            WHERE status = :captured
+            GROUP BY order_id) AS p ON o.id = p.order_id
+            LEFT JOIN (SELECT oi.order_id, SUM(ret.refund) AS refund
+            FROM public."order_items" AS oi
+            INNER JOIN public."returns" AS ret ON oi.id = ret.item_id
+            WHERE ret.status = :settled
+            GROUP BY oi.order_id) AS r ON o.id = r.order_id
+            WHERE rg.state = :state
+            AND o.status = :completed
+            AND ((o.placed_at >= :start25
+            AND o.placed_at < :end25) OR (o.placed_at >= :start26
+            AND o.placed_at < :end26))
+            AND EXTRACT(month
+            FROM timezone('Asia/Kolkata', o.placed_at)) >= :firstMonth
+            AND EXTRACT(month
+            FROM timezone('Asia/Kolkata', o.placed_at)) <= :lastMonth
+            GROUP BY 1 ORDER BY 1
+            """,
+          "Asia/Kolkata",
+          Map.of("name", "completed", "type", "TEXT", "value", "completed"),
+          Map.of("name", "state", "type", "TEXT", "value", "Maharashtra"),
+          Map.of("name", "captured", "type", "TEXT", "value", "captured"),
+          Map.of("name", "settled", "type", "TEXT", "value", "settled"),
+          Map.of("name", "firstMonth", "type", "INTEGER", "value", 6),
+          Map.of("name", "lastMonth", "type", "INTEGER", "value", 11),
+          Map.of("name", "start25", "type", "TIMESTAMP", "value", "2025-06-01T00:00:00+05:30"),
+          Map.of("name", "end25", "type", "TIMESTAMP", "value", "2025-12-01T00:00:00+05:30"),
+          Map.of("name", "start26", "type", "TIMESTAMP", "value", "2026-06-01T00:00:00+05:30"),
+          Map.of("name", "end26", "type", "TIMESTAMP", "value", "2026-12-01T00:00:00+05:30"));
+      ask("Show monthly net revenue in Maharashtra for June through November in both 2025 and 2026.")
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.rows.length()").value(12))
+          .andExpect(jsonPath("$.rows[5][1]").value("550.00"))
+          .andExpect(jsonPath("$.rows[11][1]").value("240.50"));
+    }
+
+    @Test
+    void groupsNetRevenueByLocalMonthAndYearWithoutMultiplyingCaptures() throws Exception {
+      String definition =
+          "Captured payments less settled refunds per completed order, attributed to order date.";
+      term("Net revenue", definition);
+      fixture(
+          """
+        INSERT INTO orders (id,customer_id,region_id,placed_at,status) VALUES
+          (101,1,1,'2025-12-01 00:00+05:30','completed'),(102,1,1,'2026-12-01 00:00+05:30','completed');
+        INSERT INTO payments (id,order_id,status,amount) VALUES (101,101,'captured',20),(102,102,'captured',20)
+        """);
+      try {
+        for (String period : List.of("month", "year")) {
+          String assumption =
+              "June 1 inclusive to December 1 exclusive in 2025 and 2026, Asia/Kolkata, INR";
+          candidate(
+              """
+            WITH paid AS (SELECT order_id,sum(amount) AS amount FROM public."payments" WHERE status=? GROUP BY order_id),
+            refunded AS (SELECT i.order_id,sum(r.refund) AS amount FROM public."returns" r
+              JOIN public."order_items" i ON i.id=r.item_id WHERE r.status=? GROUP BY i.order_id)
+            SELECT cast(date_trunc('%s',timezone(?,o.placed_at)) AS date) AS period_start,
+              sum(p.amount-coalesce(r.amount,0)) AS net
+            FROM public."orders" o JOIN public."regions" g ON g.id=o.region_id
+            JOIN paid p ON p.order_id=o.id LEFT JOIN refunded r ON r.order_id=o.id
+            WHERE g.state=? AND o.status=? AND ((o.placed_at>=? AND o.placed_at<?) OR (o.placed_at>=? AND o.placed_at<?))
+            GROUP BY 1 ORDER BY 1
+            """
+                  .formatted(period),
+              assumption,
+              parameter("TEXT", "captured"),
+              parameter("TEXT", "settled"),
+              parameter("TEXT", "Asia/Kolkata"),
+              parameter("TEXT", "Maharashtra"),
+              parameter("TEXT", "completed"),
+              parameter("TIMESTAMP", "2025-06-01T00:00:00+05:30"),
+              parameter("TIMESTAMP", "2025-12-01T00:00:00+05:30"),
+              parameter("TIMESTAMP", "2026-06-01T00:00:00+05:30"),
+              parameter("TIMESTAMP", "2026-12-01T00:00:00+05:30"));
+          var expected =
+              reference(
+                  """
+            WITH eligible AS (SELECT id,placed_at AT TIME ZONE 'Asia/Kolkata' AS local_time
+              FROM orders WHERE status='completed' AND region_id=1)
+            SELECT date_trunc('%s',local_time)::date,
+              sum((SELECT sum(amount) FROM payments WHERE order_id=e.id AND status='captured')
+                -coalesce((SELECT sum(refund) FROM returns r JOIN order_items i ON r.item_id=i.id
+                  WHERE i.order_id=e.id AND r.status='settled'),0))
+            FROM eligible e WHERE extract(month FROM local_time) BETWEEN 6 AND 11
+            AND extract(year FROM local_time) IN (2025,2026) GROUP BY 1 ORDER BY 1
+            """
+                      .formatted(period));
+          if (period.equals("year"))
+            assertThat(expected)
+                .containsExactly(List.of("2025-01-01", "1050.00"), List.of("2026-01-01", "740.50"));
+          else
+            assertThat(expected)
+                .hasSize(12)
+                .contains(List.of("2025-11-01", "550.00"), List.of("2026-11-01", "240.50"));
+          compare(
+              ask("Net revenue by "
+                      + period
+                      + " in Maharashtra for June through November 2025 and 2026")
+                  .andExpect(jsonPath("$.assumptions[0]").value(assumption))
+                  .andExpect(jsonPath("$.parameters[5].value").value("2025-06-01T00:00+05:30"))
+                  .andExpect(jsonPath("$.parameters[8].value").value("2026-12-01T00:00+05:30")),
+              definition,
+              expected);
+        }
+        verify(gateway, times(2)).generate(any(), contains(definition));
+      } finally {
+        fixture(
+            "DELETE FROM payments WHERE id IN (101,102); DELETE FROM orders WHERE id IN (101,102)");
+      }
+    }
+
+    @Test
+    void ranksUnroundedRatesWithStableTiesAndOmitsUnsoldCategories() throws Exception {
+      String definition =
+          "Settled returned units divided by purchased units for completed orders. Omit unsold categories.";
+      term("Unit return rate", definition);
+      fixture(
+          """
+        INSERT INTO categories (id,name) VALUES (101,'Other');
+        INSERT INTO products (id,category_id,name) VALUES (101,101,'Widget');
+        INSERT INTO order_items (id,order_id,product_id,units,unit_price) VALUES (101,1,101,1000,0);
+        INSERT INTO returns (id,item_id,units,status,refund) VALUES (101,101,501,'settled',0)
+        """);
+      try {
+        candidate(
+            """
+          WITH settled AS (SELECT item_id,sum(units) AS units FROM public."returns" WHERE status=? GROUP BY item_id),
+          purchased AS (SELECT p.category_id,sum(i.units) AS bought,coalesce(sum(s.units),0) AS returned
+            FROM public."order_items" i JOIN public."orders" o ON o.id=i.order_id
+            JOIN public."products" p ON p.id=i.product_id LEFT JOIN settled s ON s.item_id=i.id
+            WHERE o.status=? GROUP BY p.category_id)
+          SELECT c.id,cast(a.returned AS numeric)/nullif(a.bought,0) AS rate
+          FROM public."categories" c LEFT JOIN purchased a ON c.id=a.category_id
+          WHERE coalesce(a.bought,0)>? ORDER BY rate DESC,c.id
+          """,
+            "Exclude categories without purchases",
+            parameter("TEXT", "settled"),
+            parameter("TEXT", "completed"),
+            parameter("INTEGER", 0));
+        var expected =
+            reference(
+                """
+          SELECT p.category_id,sum(coalesce((SELECT sum(r.units) FROM returns r
+            WHERE r.item_id=i.id AND r.status='settled'),0))::numeric/sum(i.units) AS rate
+          FROM order_items i JOIN products p ON p.id=i.product_id
+          WHERE i.order_id IN (SELECT id FROM orders WHERE status='completed')
+          GROUP BY p.category_id ORDER BY rate DESC,p.category_id
+          """);
+        assertThat(expected)
+            .extracting(row -> row.getFirst())
+            .containsExactly("101", "2", "3", "1");
+        compare(
+            ask("Rank categories by unit return rate, breaking ties by category ID"),
+            definition,
+            expected);
+      } finally {
+        fixture(
+            "DELETE FROM returns WHERE id=101; DELETE FROM order_items WHERE id=101; DELETE FROM products WHERE id=101; DELETE FROM categories WHERE id=101");
+      }
+    }
+
+    @Test
+    void editingAfterAGlossaryChangeReranksProductsAndPreservesFirstAnswer() throws Exception {
+      String units = "Total units in completed orders";
+      String orders = "Distinct completed orders";
+      term("Most ordered", units);
+      fixture(
+          """
+        INSERT INTO order_items (id,order_id,product_id,units,unit_price) VALUES
+          (101,1,2,4,0),(102,1,2,4,0),(103,2,3,1,0),(104,3,3,1,0),
+          (105,1,4,1,0),(106,1,5,1,0),(107,1,6,1,0)
+        """);
+      try {
+        String question = "Top five most ordered products in Maharashtra in 2025";
+        String url = null;
+        for (String definition : List.of(units, orders)) {
+          boolean byUnits = definition.equals(units);
+          candidate(
+              """
+            SELECT p.id,p.name,%s AS measure FROM public."products" p
+            JOIN public."order_items" i ON p.id=i.product_id JOIN public."orders" o ON i.order_id=o.id
+            JOIN public."regions" g ON g.id=o.region_id WHERE g.state=? AND o.status=?
+            AND o.placed_at>=? AND o.placed_at<? GROUP BY p.id,p.name ORDER BY measure DESC,p.id LIMIT ?
+            """
+                  .formatted(byUnits ? "sum(i.units)" : "count(DISTINCT o.id)"),
+              definition,
+              parameter("TEXT", "Maharashtra"),
+              parameter("TEXT", "completed"),
+              parameter("TIMESTAMP", "2025-01-01T00:00:00+05:30"),
+              parameter("TIMESTAMP", "2026-01-01T00:00:00+05:30"),
+              parameter("INTEGER", 5));
+          var expected =
+              reference(
+                  """
+            WITH per_order AS (SELECT product_id,order_id,sum(units) AS qty FROM order_items
+              WHERE order_id IN (SELECT id FROM orders WHERE region_id=1 AND status='completed'
+                AND extract(year FROM placed_at AT TIME ZONE 'Asia/Kolkata')=2025)
+              GROUP BY product_id,order_id)
+            SELECT p.id,p.name,%s FROM per_order t JOIN products p ON p.id=t.product_id
+            GROUP BY p.id,p.name ORDER BY 3 DESC,1 LIMIT 5
+            """
+                      .formatted(byUnits ? "sum(qty)" : "count(*)"));
+          assertThat(expected.getFirst().getFirst()).isEqualTo(byUnits ? "2" : "1");
+          if (byUnits) {
+            url = PATH + "/" + compare(ask(question), units, expected);
+            db.update(
+                "UPDATE glossary_term SET definition=?,version=version+1 WHERE term='Most ordered'",
+                orders);
+          } else {
+            compare(
+                revise(
+                    url,
+                    owner,
+                    json.writeValueAsString(
+                        Map.of(
+                            "expectedVersion",
+                            1,
+                            "question",
+                            question + " by the current definition"))),
+                orders,
+                expected);
+          }
+        }
+        verify(gateway).generate(any(), contains(units));
+        verify(gateway).generate(any(), contains(orders));
+        mvc.perform(get(url).with(owner).param("version", "1"))
+            .andExpect(jsonPath("$.definitions[0].definition").value(units))
+            .andExpect(jsonPath("$.rows[0][1]").value("Atlas"))
+            .andExpect(jsonPath("$.rows[0][2]").value("8"));
+      } finally {
+        fixture("DELETE FROM order_items WHERE id BETWEEN 101 AND 107");
+      }
+    }
+  }
 }

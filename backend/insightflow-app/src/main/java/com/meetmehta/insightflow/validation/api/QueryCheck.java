@@ -14,6 +14,7 @@ import net.sf.jsqlparser.statement.select.*;
 
 /** Safety policy only. PostgreSQL resolves columns, aliases, signatures and grouping. */
 final class QueryCheck {
+  private static final Set<String> ZONES = java.time.ZoneId.getAvailableZoneIds();
   private static final Set<String> FUNCTIONS =
       Set.of(
           "count",
@@ -46,6 +47,8 @@ final class QueryCheck {
           "floor",
           "round",
           "date_trunc",
+          "to_char",
+          "timezone",
           "rollup",
           "cube",
           "grouping");
@@ -143,7 +146,15 @@ final class QueryCheck {
       expression(item.getExpression());
     }
     expression(p.getWhere());
-    expression(p.getHaving());
+    // A structural zero guard excludes empty denominators. Check the entire aggregate
+    // normally and keep other thresholds and all ordinary filters parameterized.
+    if (p.getHaving() instanceof GreaterThan guard
+        && guard.getLeftExpression() instanceof Function aggregate
+        && Set.of("sum", "count").contains(name(aggregate.getName()))
+        && guard.getRightExpression() instanceof LongValue value
+        && value.toString().equals("0")) {
+      function(aggregate);
+    } else expression(p.getHaving());
     if (p.getGroupBy() != null) {
       expressions(p.getGroupBy().getGroupByExpressionList());
       expressions(p.getGroupBy().getGroupingSets());
@@ -201,9 +212,20 @@ final class QueryCheck {
             !Set.of("ctid", "xmin", "xmax", "cmin", "cmax", "tableoid")
                 .contains(name(c.getColumnName())));
       }
+      // JSqlParser represents bare date-unit aliases such as ORDER BY month this way.
+      case DateUnitExpression unit ->
+          require(unit.toString().matches("(?i)year|quarter|month|week|day"));
       case LongValue ignored -> {}
       case DoubleValue ignored -> {}
       case NullValue ignored -> {}
+      case TimezoneExpression local -> {
+        expression(local.getLeftExpression());
+        for (var zone : local.getTimezoneExpressions()) {
+          if (zone instanceof StringValue literal) require(ZONES.contains(literal.getValue()));
+          else if (zone instanceof JdbcParameter parameter) binding(parameter);
+          else throw new Denied(UNSUPPORTED_OPERATION);
+        }
+      }
       case TimeKeyExpression time ->
           require("current_date".equalsIgnoreCase(time.getStringValue()));
       case IntervalExpression interval -> {
@@ -291,7 +313,19 @@ final class QueryCheck {
     expressions(f.getNamedParameters());
     var args = f.getParameters();
     if (args == null) return;
-    if (fn.equals("date_trunc")
+    if (fn.equals("to_char")) {
+      // Calendar labels only. Keep arbitrary formatting expressions outside this subset.
+      require(
+          args.size() == 2
+              && args.getLast() instanceof StringValue format
+              && format.getValue().matches("(?i)YYYY(-MM(-DD)?)?"));
+      expression(args.getFirst());
+    } else if (fn.equals("timezone")
+        && args.size() == 2
+        && args.getFirst() instanceof StringValue zone) {
+      require(ZONES.contains(zone.getValue()));
+      expression(args.getLast());
+    } else if (fn.equals("date_trunc")
         && args.size() == 2
         && args.getFirst() instanceof StringValue unit) {
       require(unit.getValue().matches("(?i)year|quarter|month|week|day|hour|minute|second"));
