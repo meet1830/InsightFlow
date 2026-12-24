@@ -550,7 +550,9 @@ it("follows a saved version, ignores stale events and loads final evidence once"
   expect(screen.queryByText("Retry")).toBeNull();
   events[0].send("RUNNING", 3, "CORRECTING");
   expect(screen.getByText("Correcting SQL")).toBeVisible();
-  events[0].send("COMPLETED", 4);
+  events[0].send("RUNNING", 4, "REVIEWING_2");
+  expect(screen.getByText("Check 2 · Choosing the next step")).toBeVisible();
+  events[0].send("COMPLETED", 5);
   expect(await screen.findByText("9007199254740993.01")).toBeVisible();
   expect(events[0].close).toHaveBeenCalled();
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
@@ -653,4 +655,28 @@ it("keeps an overloaded attempt addressable and retries under its version", asyn
     "/api/v1/questions/saved/versions",
     expect.objectContaining({ body: JSON.stringify({ expectedVersion: 1 }) }),
   );
+});
+
+it("shows dependent evidence and asks before expanding scope", async () => {
+  const { fetch } = open();
+  fetch.mockResolvedValueOnce(
+    Response.json({
+      ...answer,
+      check: { purpose: "Compare sales" },
+      investigation: {
+        stop: "CLARIFICATION",
+        clarification: "Include other states?",
+        following: [
+          { ...answer, check: { purpose: "Compare refunds", dependsOn: 1 } },
+        ],
+      },
+    }),
+  );
+  ask();
+  expect(await screen.findByText("Include other states?")).toBeVisible();
+  expect(screen.getByText("Check 1 · Compare sales")).toBeVisible();
+  expect(screen.getByText("Check 2 · Compare refunds")).toBeVisible();
+  expect(screen.getByText("Based on check 1")).toBeVisible();
+  expect(screen.getAllByRole("table")).toHaveLength(2);
+  expect(fetch).toHaveBeenCalledTimes(1);
 });

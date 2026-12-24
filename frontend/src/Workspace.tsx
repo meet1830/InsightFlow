@@ -23,7 +23,22 @@ type Proposal = {
   definition: string;
   previous?: Definition | null;
 };
+const stops = {
+  FINISH: "Investigation complete",
+  INSUFFICIENT: "Insufficient evidence to continue.",
+  REPEATED: "Stopped because the next query repeated an earlier check.",
+  EMPTY: "No matching rows. The investigation stopped without assuming zero.",
+  BUDGET: "Check limit reached. The investigation is incomplete.",
+  CLARIFICATION:
+    "Edit your question to confirm the scope or supply missing context.",
+};
 type TableResult = {
+  check?: { purpose: string; dependsOn?: number | null };
+  investigation?: {
+    stop: keyof typeof stops;
+    clarification?: string | null;
+    following: (Answer & TableResult)[];
+  };
   chart?: Chart;
   proposal?: Proposal;
   glossaryDecision?: Decision | null;
@@ -92,6 +107,33 @@ function Learning({
           {offer.previous ? "Confirm replacement" : "Add to glossary"}
         </Button>
       </div>
+    </section>
+  );
+}
+
+function Evidence({ answer }: { answer: Answer }) {
+  if (answer.type === "DEFINITION" || !answer.investigation)
+    return <Results answer={answer} />;
+  const { stop, clarification, following } = answer.investigation;
+  return (
+    <section className="space-y-5">
+      <div role="status" className="rounded-lg bg-slate-50 p-4 break-words">
+        {clarification && <p className="font-medium">{clarification}</p>}
+        {stops[stop]}
+      </div>
+      {[answer, ...following].map((item, index) => (
+        <section key={index}>
+          <h3 className="font-semibold break-words">
+            Check {index + 1} · {item.check?.purpose}
+          </h3>
+          {item.check?.dependsOn && (
+            <p className="text-sm text-slate-600">
+              Based on check {item.check.dependsOn}
+            </p>
+          )}
+          <Results answer={item} />
+        </section>
+      ))}
     </section>
   );
 }
@@ -253,7 +295,7 @@ type Version = {
     }
 );
 
-function validVersion(data: Version) {
+function validVersion(data: Version): boolean {
   if (
     typeof data?.id !== "string" ||
     typeof data.question !== "string" ||
@@ -281,6 +323,24 @@ function validVersion(data: Version) {
   return data.type === "DEFINITION"
     ? data.definitions.length > 0
     : data.type === "TABLE" &&
+        (data.investigation === undefined ||
+          (typeof data.check?.purpose === "string" &&
+            Object.hasOwn(stops, data.investigation?.stop) &&
+            (data.investigation.clarification == null ||
+              typeof data.investigation.clarification === "string") &&
+            Array.isArray(data.investigation.following) &&
+            data.investigation.following.length <= 2 &&
+            data.investigation.following.every(
+              (item) =>
+                item?.type === "TABLE" &&
+                item.investigation === undefined &&
+                typeof item.check?.purpose === "string" &&
+                validVersion({
+                  ...item,
+                  version: data.version,
+                  latestVersion: data.latestVersion,
+                }),
+            ))) &&
         typeof data.sql === "string" &&
         Array.isArray(data.columns) &&
         Array.isArray(data.rows) &&
@@ -619,7 +679,7 @@ export function Workspace({
                 />
               )}
               {(view.type === "TABLE" || view.type === "DEFINITION") && (
-                <Results key={view.id + view.version} answer={view} />
+                <Evidence key={view.id + view.version} answer={view} />
               )}
             </>
           )

@@ -8,12 +8,12 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 | --- | --- |
 | Milestone | M3 · Investigate and revise |
 | Completed | M1 · Ask and verify (F001–F010, including F003.1) and M2 · Explain and remember (F011–F016) |
-| Next feature | F019 Adaptive investigation · Backlog |
+| Next feature | F020 Evidence-backed findings · Backlog |
 | Pending decisions | None |
 | Pending manual testing | None |
 | Blockers | None known |
 
-**Next action.** The developer will push and merge F018. After merge, discuss F019 Adaptive investigation when requested.
+**Next action.** The developer will push and merge F019. After merge, discuss F020 Evidence-backed findings when requested.
 
 **Retention follow-up.** F011 still physically deletes glossary terms. Plan logical removal separately to meet the database retention decision. Keep removed terms out of search and model retrieval.
 
@@ -25,7 +25,7 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 
 | Milestone | Features |
 | --- | --- |
-| [M3 Investigate and revise](ROADMAP.md#m3--investigate-and-revise) | F019, F020, F021, F022 |
+| [M3 Investigate and revise](ROADMAP.md#m3--investigate-and-revise) | F020, F021, F022 |
 | [M4 Deliver and verify](ROADMAP.md#m4--deliver-and-verify) | F023, F024, F025, F026 |
 
 ## Done
@@ -57,6 +57,7 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 
 - [F017 Investigation lifecycle](features/F017-investigation-lifecycle.md) — Accepted on 2026-12-24. Bounded asynchronous investigations with private progress streams, cancellation and restart recovery.
 - [F018 SQL correction](features/F018-sql-correction.md) — Accepted on 2026-12-24. One revalidated SQL correction per investigation and bounded Gemini 5xx retries.
+- [F019 Adaptive investigation](features/F019-adaptive-investigation.md) — Accepted on 2026-12-24. Dependent checks, bounded aggregate summaries and private evidence for each step.
 
 ## Tracker maintenance
 

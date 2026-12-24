@@ -13,6 +13,7 @@ const labels: Record<string, string> = {
   CORRECTING: "Correcting SQL",
   VALIDATING: "Checking the query",
   EXECUTING: "Running the query",
+  REVIEWING: "Choosing the next step",
   SAVING: "Saving evidence",
   CANCELLING: "Stopping the investigation",
 };
@@ -73,12 +74,13 @@ export function Investigation({
       stream.close();
     };
   }, [path, initial.revision]);
+  const [stage, number] = (progress.stage ?? progress.state).split("_");
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-50 p-4">
       <p role="status" className="flex-1">
         {offline
           ? "Reconnecting to your investigation…"
-          : (labels[progress.stage ?? progress.state] ?? "Checking progress")}
+          : `${number ? "Check " + number + " · " : ""}${labels[stage] ?? "Checking progress"}`}
       </p>
       <Button disabled={progress.state === "CANCELLING"} onClick={cancel}>
         Cancel investigation

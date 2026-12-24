@@ -48,7 +48,14 @@ public final class SqlValidator {
     private final String sql;
     private final List<Parameter> parameters;
 
-    private ValidatedQuery(String sql, List<Parameter> parameters) {
+    private final boolean aggregate;
+
+    public boolean aggregate() {
+      return aggregate;
+    }
+
+    private ValidatedQuery(String sql, List<Parameter> parameters, boolean aggregate) {
+      this.aggregate = aggregate;
       this.sql = sql;
       this.parameters = List.copyOf(parameters);
     }
@@ -86,7 +93,8 @@ public final class SqlValidator {
       SqlText.require(tokens.equals(SqlText.tokens(sql)));
       stage = "describe";
       PostgresDescription.check(reader, sql, bound.parameters());
-      return new ValidatedQuery(sql, bound.parameters());
+      return new ValidatedQuery(
+          sql, bound.parameters(), QueryCheck.summaryProjection(select, tables));
     } catch (SQLException failure) {
       return reject(stage, PostgresDescription.classify(failure.getSQLState()));
     } catch (SchemaDiscovery.Unavailable unavailable) {
