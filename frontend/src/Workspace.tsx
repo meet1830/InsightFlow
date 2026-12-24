@@ -23,8 +23,30 @@ type Proposal = {
   definition: string;
   previous?: Definition | null;
 };
+type Citation = {
+  check: number;
+  row: number;
+  column: number;
+  value: string;
+  period?: string | null;
+};
+type Findings = {
+  measured: {
+    label: string;
+    current: Citation;
+    earlier?: Citation | null;
+    direction?: "rose" | "fell" | "held steady" | null;
+  }[];
+  hypothesis?: string | null;
+  limitations: string[];
+};
 const stops = {
+  VALIDATION_FAILED: "The query failed validation.",
+  EXECUTION_FAILED: "The query could not run.",
+  REPAIR_FAILED: "The correction repeated a failed query.",
   FINISH: "Investigation complete",
+  REVIEW_FAILED:
+    "The model returned an invalid review. The completed checks are available below. Retry to request a new analysis.",
   INSUFFICIENT: "Insufficient evidence to continue.",
   REPEATED: "Stopped because the next query repeated an earlier check.",
   EMPTY: "No matching rows. The investigation stopped without assuming zero.",
@@ -36,6 +58,7 @@ type TableResult = {
   check?: { purpose: string; dependsOn?: number | null };
   investigation?: {
     stop: keyof typeof stops;
+    findings?: Findings | null;
     clarification?: string | null;
     following: (Answer & TableResult)[];
   };
@@ -111,16 +134,114 @@ function Learning({
   );
 }
 
+function validFindings(answer: TableResult) {
+  const findings = answer.investigation?.findings;
+  if (findings == null) return true;
+  const tables = [answer, ...(answer.investigation?.following ?? [])];
+  function matches(cell: Citation, label: string) {
+    const table = tables[cell?.check - 1];
+    return (
+      !!table &&
+      !table.truncated &&
+      Number.isInteger(cell.check) &&
+      Number.isInteger(cell.row) &&
+      Number.isInteger(cell.column) &&
+      typeof cell.value === "string" &&
+      (cell.period == null || typeof cell.period === "string") &&
+      table.columns?.[cell.column - 1]?.label === label &&
+      table.rows?.[cell.row - 1]?.[cell.column - 1] === cell.value
+    );
+  }
+  return (
+    Array.isArray(findings.measured) &&
+    findings.measured.every(
+      (item) =>
+        typeof item?.label === "string" &&
+        matches(item.current, item.label) &&
+        (item.earlier == null
+          ? item.direction == null
+          : matches(item.earlier, item.label) &&
+            item.earlier.check === item.current.check &&
+            item.earlier.column === item.current.column &&
+            ["rose", "fell", "held steady"].includes(item.direction ?? "")),
+    ) &&
+    (findings.hypothesis == null || typeof findings.hypothesis === "string") &&
+    Array.isArray(findings.limitations) &&
+    findings.limitations.every((text) => typeof text === "string")
+  );
+}
+
+function CitationLink({ cell }: { cell: Citation }) {
+  return (
+    <a
+      className="font-medium text-blue-800 underline underline-offset-2"
+      href={`#cell-${cell.check}-${cell.row}-${cell.column}`}
+    >
+      {cell.value} {cell.period && `(${cell.period}) `}· Check {cell.check}, row{" "}
+      {cell.row}
+    </a>
+  );
+}
+
+function FindingsPanel({ findings }: { findings: Findings }) {
+  return (
+    <div className="space-y-3 break-words">
+      {findings.measured.length > 0 && (
+        <section>
+          <h3 className="font-semibold">Measured findings</h3>
+          <ul className="list-disc space-y-2 pl-5">
+            {findings.measured.map(
+              ({ label, current, earlier, direction }, index) => (
+                <li key={index}>
+                  {label}{" "}
+                  {earlier ? (
+                    <>
+                      {direction} from <CitationLink cell={earlier} /> to{" "}
+                    </>
+                  ) : (
+                    "was "
+                  )}
+                  <CitationLink cell={current} />
+                </li>
+              ),
+            )}
+          </ul>
+        </section>
+      )}
+      {findings.hypothesis && (
+        <section>
+          <h3 className="font-semibold">Hypothesis to test</h3>
+          <p>{findings.hypothesis}</p>
+        </section>
+      )}
+      <section>
+        <h3 className="font-semibold">Limitations</h3>
+        {findings.limitations.map((text) => (
+          <p key={text}>{text}</p>
+        ))}
+      </section>
+    </div>
+  );
+}
+
 function Evidence({ answer }: { answer: Answer }) {
   if (answer.type === "DEFINITION" || !answer.investigation)
     return <Results answer={answer} />;
-  const { stop, clarification, following } = answer.investigation;
+  const { stop, clarification, following, findings } = answer.investigation;
   return (
     <section className="space-y-5">
       <div role="status" className="rounded-lg bg-slate-50 p-4 break-words">
         {clarification && <p className="font-medium">{clarification}</p>}
-        {stops[stop]}
+        {stop.endsWith("_FAILED") ? (
+          <>
+            Check {following.length + 2} failed. {stops[stop]} The investigation
+            is incomplete. Earlier results cannot confirm the failed check.
+          </>
+        ) : (
+          stops[stop]
+        )}
       </div>
+      {findings && <FindingsPanel findings={findings} />}
       {[answer, ...following].map((item, index) => (
         <section key={index}>
           <h3 className="font-semibold break-words">
@@ -131,14 +252,14 @@ function Evidence({ answer }: { answer: Answer }) {
               Based on check {item.check.dependsOn}
             </p>
           )}
-          <Results answer={item} />
+          <Results answer={item} check={index + 1} />
         </section>
       ))}
     </section>
   );
 }
 
-function Results({ answer }: { answer: Answer }) {
+function Results({ answer, check }: { answer: Answer; check?: number }) {
   const [page, setPage] = useState(0);
   const glossary = answer.definitions.length > 0 && (
     <div className="rounded-lg bg-slate-50 p-4">
@@ -229,7 +350,13 @@ function Results({ answer }: { answer: Answer }) {
                 {row.map((cell, j) => (
                   <td
                     key={j}
-                    className="max-w-sm px-4 py-2 whitespace-pre-wrap break-words"
+                    id={
+                      check
+                        ? `cell-${check}-${start + i + 1}-${j + 1}`
+                        : undefined
+                    }
+                    tabIndex={check ? -1 : undefined}
+                    className="max-w-sm scroll-mt-24 px-4 py-2 whitespace-pre-wrap break-words target:bg-amber-100 target:outline-2 target:outline-amber-600"
                   >
                     {cell === null ? (
                       <em className="text-slate-500">NULL</em>
@@ -340,7 +467,8 @@ function validVersion(data: Version): boolean {
                   version: data.version,
                   latestVersion: data.latestVersion,
                 }),
-            ))) &&
+            ) &&
+            validFindings(data))) &&
         typeof data.sql === "string" &&
         Array.isArray(data.columns) &&
         Array.isArray(data.rows) &&
