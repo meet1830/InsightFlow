@@ -215,10 +215,14 @@ class SqlValidatorTest extends DatabaseTest {
         "SELECT SalesChannel FROM public.orders",
         "SELECT id FROM public.orders WHERE missing IS NULL",
         "SELECT id FROM public.orders ORDER BY missing",
-        "SELECT id FROM orders",
-        "SELECT id FROM public.missing",
         "WITH x AS (SELECT status FROM public.orders) SELECT id FROM x"
       })
+  void distinguishesColumnErrors(String sql) {
+    assertThat(validate(sql)).isEqualTo(COLUMN_ERROR);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"SELECT id FROM orders", "SELECT id FROM public.missing"})
   void rejectsUnresolvedReferences(String sql) {
     assertThat(validate(sql)).isEqualTo(UNKNOWN_OBJECT);
   }
@@ -327,7 +331,7 @@ class SqlValidatorTest extends DatabaseTest {
 
   @Test
   void rejectsInvalidGroupingAndRecovers() {
-    assertThat(validate("SELECT status,COUNT(*) FROM public.orders")).isEqualTo(INVALID_SYNTAX);
+    assertThat(validate("SELECT status,COUNT(*) FROM public.orders")).isEqualTo(GROUPING_ERROR);
     assertThat(validate("SELECT status FROM public.orders")).isInstanceOf(ValidatedQuery.class);
   }
 

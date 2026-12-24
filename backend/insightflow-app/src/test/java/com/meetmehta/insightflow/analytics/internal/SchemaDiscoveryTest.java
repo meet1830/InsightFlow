@@ -246,7 +246,7 @@ class SchemaDiscoveryTest extends DatabaseTest {
         admin(
             "SET ROLE analytics_owner; ALTER TABLE orders DROP COLUMN sales_channel, DROP COLUMN \"Sales Channel\"");
       }
-      assertThat(validator.validate(candidate)).isEqualTo(Rejection.UNKNOWN_OBJECT);
+      assertThat(validator.validate(candidate)).isEqualTo(Rejection.COLUMN_ERROR);
       reply(
           """
         {"type":"SQL","usedRefs":[],"sql":"DELETE FROM public.orders","parameters":[],"assumptions":[]}

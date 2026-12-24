@@ -30,6 +30,9 @@ public final class SqlValidator {
   public sealed interface Outcome permits ValidatedQuery, Rejection {}
 
   public enum Rejection implements Outcome {
+    COLUMN_ERROR,
+    GROUPING_ERROR,
+    TYPE_MISMATCH,
     INVALID_SYNTAX,
     UNSUPPORTED_OPERATION,
     UNKNOWN_OBJECT,

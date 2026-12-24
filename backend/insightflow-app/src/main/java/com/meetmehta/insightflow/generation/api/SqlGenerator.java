@@ -93,7 +93,8 @@ public final class SqlGenerator {
       List<Definition> definitions,
       ModelGateway.Metadata metadata,
       List<String> clarificationPoints,
-      Proposal proposal)
+      Proposal proposal,
+      List<Definition> glossarySnapshot)
       implements Outcome {
     public Candidate(
         String sql,
@@ -101,10 +102,11 @@ public final class SqlGenerator {
         List<String> assumptions,
         List<Definition> definitions,
         ModelGateway.Metadata metadata) {
-      this(sql, parameters, assumptions, definitions, metadata, List.of(), null);
+      this(sql, parameters, assumptions, definitions, metadata, List.of(), null, definitions);
     }
 
     public Candidate {
+      glossarySnapshot = List.copyOf(glossarySnapshot);
       clarificationPoints = List.copyOf(clarificationPoints);
       definitions = List.copyOf(definitions);
       parameters = List.copyOf(parameters);
@@ -243,7 +245,29 @@ public final class SqlGenerator {
     return new Proposal(term, definition, null);
   }
 
+  public enum Correction {
+    COLUMN("Resolve missing or ambiguous columns using the current schema and qualified names."),
+    GROUPING("Check grouping of non-aggregated columns."),
+    TYPE("Use compatible expression types."),
+    SCHEMA("Check table and column names against the refreshed schema."),
+    DENOMINATOR("Prevent division by zero. Leave undefined ratios NULL.");
+
+    private final String instruction;
+
+    Correction(String instruction) {
+      this.instruction = instruction;
+    }
+  }
+
   public Outcome generate(String question) {
+    return generate(question, null, null);
+  }
+
+  public Outcome correct(String question, Candidate previous, Correction reason) {
+    return generate(question, previous.glossarySnapshot(), Objects.requireNonNull(reason));
+  }
+
+  private Outcome generate(String question, List<Definition> snapshot, Correction reason) {
     access.requireAnalyst();
     if (question == null || question.isBlank()) return InputFailure.EMPTY_QUESTION;
     List<SchemaDiscovery.Table> catalog;
@@ -255,7 +279,7 @@ public final class SqlGenerator {
     if (catalog.isEmpty()) return InputFailure.EMPTY_SCHEMA;
     List<Definition> matches;
     try {
-      matches = glossary.matching(question);
+      matches = snapshot == null ? glossary.matching(question) : snapshot;
     } catch (DataAccessException unavailable) {
       return InputFailure.GLOSSARY_UNAVAILABLE;
     }
@@ -267,7 +291,16 @@ public final class SqlGenerator {
       definitions.put(ref, new Wording(match.term(), match.definition()));
     }
     var input = JSON.writeValueAsString(new Input(question, catalog, definitions));
-    return switch (gateway.generate(prompt(!definitions.isEmpty()), input)) {
+    var request = prompt(!definitions.isEmpty());
+    if (reason != null)
+      request =
+          new ModelGateway.Prompt<>(
+              "sql-correction-v1",
+              request.instructions()
+                  + "\nRegenerate for the original objective. "
+                  + reason.instruction,
+              Reply.class);
+    return switch (gateway.generate(request, input)) {
       case ModelGateway.Failure<Reply> failure ->
           new ModelFailure(failure.reason(), failure.metadata());
       case ModelGateway.Success<Reply> success -> {
@@ -299,7 +332,8 @@ public final class SqlGenerator {
                 used,
                 success.metadata(),
                 reply.clarificationPoints() == null ? List.of() : reply.clarificationPoints(),
-                proposal(question, reply.rule(), matches));
+                proposal(question, reply.rule(), matches),
+                matches);
           }
           case CLARIFICATION -> new Clarification(reply.question(), success.metadata());
         };

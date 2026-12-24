@@ -37,8 +37,11 @@ final class PostgresDescription {
     if (state == null) return SCHEMA_UNAVAILABLE;
     return switch (state) {
       case "42501", "25006" -> ACCESS_DENIED;
-      case "42703", "42702", "42P01", "42P09", "42712", "3F000" -> UNKNOWN_OBJECT;
-      case "42883", "42804", "42P18", "42P08", "07001", "22023" -> PARAMETER_MISMATCH;
+      case "42703", "42702" -> COLUMN_ERROR;
+      case "42803" -> GROUPING_ERROR;
+      case "42804" -> TYPE_MISMATCH;
+      case "42P01", "42P09", "42712", "3F000" -> UNKNOWN_OBJECT;
+      case "42883", "42P18", "42P08", "07001", "22023" -> PARAMETER_MISMATCH;
       default ->
           state.startsWith("42") || state.startsWith("22") ? INVALID_SYNTAX : SCHEMA_UNAVAILABLE;
     };

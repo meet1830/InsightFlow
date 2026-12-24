@@ -542,12 +542,15 @@ it("follows a saved version, ignores stale events and loads final evidence once"
     .mockResolvedValueOnce(Response.json(answer));
   ask();
   expect(await screen.findByText("Waiting for a worker")).toBeVisible();
+  await waitFor(() => expect(events).toHaveLength(1));
   expect(events[0].url).toBe("/api/v1/questions/saved/versions/1/events");
   events[0].send("RUNNING", 2, "EXECUTING");
   events[0].send("RUNNING", 1, "GENERATING");
   expect(screen.getByText("Running the query")).toBeVisible();
   expect(screen.queryByText("Retry")).toBeNull();
-  events[0].send("COMPLETED", 3);
+  events[0].send("RUNNING", 3, "CORRECTING");
+  expect(screen.getByText("Correcting SQL")).toBeVisible();
+  events[0].send("COMPLETED", 4);
   expect(await screen.findByText("9007199254740993.01")).toBeVisible();
   expect(events[0].close).toHaveBeenCalled();
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([

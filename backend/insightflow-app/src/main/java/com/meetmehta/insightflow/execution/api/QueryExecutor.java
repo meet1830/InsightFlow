@@ -35,6 +35,8 @@ public final class QueryExecutor {
   public enum Failure implements Outcome {
     TIMEOUT,
     ACCESS_DENIED,
+    MISSING_OBJECT,
+    DIVISION_BY_ZERO,
     SCHEMA_CHANGED,
     SOURCE_UNAVAILABLE,
     UNSUPPORTED_TYPE,
@@ -136,7 +138,9 @@ public final class QueryExecutor {
     return switch (state) {
       case "57014" -> Failure.TIMEOUT;
       case "42501", "25006", "28P01", "28000" -> Failure.ACCESS_DENIED;
-      case "42P01", "42703", "42702", "3F000", "42883", "42804" -> Failure.SCHEMA_CHANGED;
+      case "42P01", "42703" -> Failure.MISSING_OBJECT;
+      case "22012" -> Failure.DIVISION_BY_ZERO;
+      case "42702", "3F000", "42883", "42804" -> Failure.SCHEMA_CHANGED;
       case "57P01", "57P02", "57P03", "53300" -> Failure.SOURCE_UNAVAILABLE;
       default -> Failure.EXECUTION_FAILED;
     };
