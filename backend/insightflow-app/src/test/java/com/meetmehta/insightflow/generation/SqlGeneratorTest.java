@@ -52,7 +52,7 @@ class SqlGeneratorTest extends GeminiFixture {
     var candidate = (Candidate) generator.generate("Latest five orders");
     assertThat(candidate.sql()).endsWith("ORDER BY placed_at DESC, id DESC LIMIT ?");
     assertThat(candidate.parameters()).containsExactly(new Parameter(Parameter.Type.INTEGER, 5));
-    assertThat(candidate.metadata().version()).isEqualTo("sql-generation-v9");
+    assertThat(candidate.metadata().version()).isEqualTo("sql-generation-v10");
     assertThat(request)
         .contains("Latest five orders", "sentinel-comment", "orders_pkey", "timestamptz");
     var json = new tools.jackson.databind.json.JsonMapper();
@@ -168,6 +168,8 @@ class SqlGeneratorTest extends GeminiFixture {
   @ValueSource(
       strings = {
         "{}",
+        "{\"type\":\"FINISH\",\"sql\":\"SELECT 1\"}",
+        "{\"type\":\"CHECK\",\"purpose\":\"Expand\",\"inScope\":false,\"usedRefs\":[],\"parameters\":[],\"assumptions\":[],\"sql\":\"SELECT 1\"}",
         "{\"type\":\"DEFINITION\",\"usedRefs\":[]}",
         "{\"type\":\"DEFINITION\",\"usedRefs\":[\"d1\"],\"sql\":\"SELECT 1\"}",
         "{\"type\":\"DEFINITION\",\"usedRefs\":[\"d1\",\"d1\"]}",
@@ -249,7 +251,7 @@ class SqlGeneratorTest extends GeminiFixture {
   private void failsOnce(Reason reason) {
     var failure = (ModelFailure) generator.generate("Latest orders");
     assertThat(failure.reason()).isEqualTo(reason);
-    assertThat(failure.metadata().version()).isEqualTo("sql-generation-v9");
+    assertThat(failure.metadata().version()).isEqualTo("sql-generation-v10");
     assertThat(calls.get()).isOne();
   }
 

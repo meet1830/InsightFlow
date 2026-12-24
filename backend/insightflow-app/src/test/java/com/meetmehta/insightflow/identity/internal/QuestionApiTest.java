@@ -85,11 +85,152 @@ class QuestionApiTest extends DatabaseTest {
             call -> {
               ModelGateway.Prompt<?> prompt = call.getArgument(0);
               String response =
-                  prompt.version().equals("sql-correction-v1") ? replacement : initial;
+                  prompt.version().equals("sql-correction-v2") ? replacement : initial;
               return new ModelGateway.Success<>(json.readValue(response, prompt.type()), null);
             })
         .when(gateway)
         .generate(any(), anyString());
+  }
+
+  private static String check(String sql, int dependency) {
+    return """
+    {"type":"CHECK","purpose":"Compare measures","inScope":true,%s"usedRefs":[],"sql":"%s","parameters":[],"assumptions":[]}
+    """
+        .formatted(dependency == 0 ? "" : "\"dependsOn\":" + dependency + ",", sql);
+  }
+
+  private static final String COUNT = "SELECT count(*) AS volume FROM public.orders";
+  private static final String FINISH = "{\"type\":\"FINISH\"}";
+
+  private void sequence(String... steps) {
+    var queue = new ArrayDeque<>(List.of(steps));
+    doAnswer(
+            call -> {
+              ModelGateway.Prompt<?> prompt = call.getArgument(0);
+              return new ModelGateway.Success<>(
+                  json.readValue(queue.remove(), prompt.type()), null);
+            })
+        .when(gateway)
+        .generate(any(), anyString());
+  }
+
+  @Test
+  void choosesDifferentLeadsForTheSameRevenueDecline() throws Exception {
+    try (var connection =
+            java.sql.DriverManager.getConnection(
+                analytics.getJdbcUrl(), "insightflow", "test-admin");
+        var admin = connection.createStatement()) {
+      admin.execute("SET ROLE analytics_owner");
+      admin.execute("CREATE TABLE adaptive_sales(amount int)");
+      try {
+        doAnswer(
+                call -> {
+                  ModelGateway.Prompt<?> prompt = call.getArgument(0);
+                  var observations =
+                      json.readTree((String) call.getArgument(1)).path("observations");
+                  String response =
+                      switch (observations.size()) {
+                        case 0 ->
+                            check(
+                                "SELECT count(*) AS volume, sum(amount) AS revenue FROM public.adaptive_sales",
+                                0);
+                        case 1 ->
+                            observations.get(0).at("/summary/rows/0/0").asString().equals("80")
+                                ? check("SELECT count(*) AS orders FROM public.adaptive_sales", 1)
+                                : check(
+                                    "SELECT avg(amount) AS value_per_order FROM public.adaptive_sales",
+                                    1);
+                        default -> "{\"type\":\"INSUFFICIENT\"}";
+                      };
+                  return new ModelGateway.Success<>(json.readValue(response, prompt.type()), null);
+                })
+            .when(gateway)
+            .generate(any(), anyString());
+        for (int orders : List.of(80, 100)) {
+          admin.execute("TRUNCATE adaptive_sales");
+          admin.execute(
+              "INSERT INTO adaptive_sales SELECT "
+                  + (8000 / orders)
+                  + " FROM generate_series(1,"
+                  + orders
+                  + ")");
+          String body =
+              ask("Investigate sales versus 100 orders averaging 100. Should marketing increase?")
+                  .andExpect(jsonPath("$.rows[0][1]").value("8000"))
+                  .andExpect(jsonPath("$.investigation.stop").value("INSUFFICIENT"))
+                  .andExpect(jsonPath("$.investigation.following[0].check.dependsOn").value(1))
+                  .andExpect(
+                      jsonPath("$.investigation.following[0].columns[0].label")
+                          .value(orders == 80 ? "orders" : "value_per_order"))
+                  .andReturn()
+                  .getResponse()
+                  .getContentAsString();
+          String path = PATH + "/" + json.readTree(body).path("id").asString();
+          mvc.perform(get(path).with(owner)).andExpect(content().json(body));
+          mvc.perform(get(path).with(login("bob", "bob"))).andExpect(status().isNotFound());
+        }
+        verify(gateway, times(6)).generate(any(), anyString());
+      } finally {
+        admin.execute("DROP TABLE adaptive_sales");
+      }
+    }
+  }
+
+  @Test
+  void largeResultsRemainPrivateAndACompactAggregateCanContinue() throws Exception {
+    sequence(check("SELECT placed_at FROM public.orders", 0), check(COUNT, 1), FINISH);
+    ask()
+        .andExpect(jsonPath("$.investigation.stop").value("FINISH"))
+        .andExpect(jsonPath("$.investigation.following[0].columns[0].label").value("volume"));
+    verify(gateway, times(2)).generate(any(), contains("\"omitted\":\"SIZE\""));
+    verify(gateway, never()).generate(any(), contains("2026-"));
+  }
+
+  @Test
+  void sharesOneRepairAcrossThreeChecksAndStopsBeforeFourth() throws Exception {
+    sequence(
+        check("SELECT missing_field FROM public.orders", 0),
+        check(COUNT, 0),
+        check("SELECT count(id) FROM public.orders", 1),
+        check("SELECT count(placed_at) FROM public.orders", 2),
+        check("DELETE FROM public.orders", 3));
+    ask()
+        .andExpect(jsonPath("$.investigation.stop").value("BUDGET"))
+        .andExpect(jsonPath("$.investigation.following.length()").value(2));
+    verify(gateway, times(5)).generate(any(), anyString());
+  }
+
+  @Test
+  void stopsOnEmptyResultsAndWithholdsEvenSmallDetailTables() throws Exception {
+    sequence(check("SELECT id FROM public.orders WHERE id IS NULL", 0));
+    ask().andExpect(jsonPath("$.investigation.stop").value("EMPTY"));
+    sequence(
+        check("SELECT id FROM public.orders ORDER BY id LIMIT ?", 0)
+            .replace("\"parameters\":[]", "\"parameters\":[{\"type\":\"INTEGER\",\"value\":1}]"),
+        FINISH);
+    ask().andExpect(jsonPath("$.investigation.stop").value("INSUFFICIENT"));
+    verify(gateway).generate(any(), contains("\"omitted\":\"UNSUPPORTED\""));
+  }
+
+  @Test
+  void neverRepairsASecondFailedStep() throws Exception {
+    String invalid = "SELECT missing_field FROM public.orders";
+    sequence(check(invalid, 0), check(COUNT, 0), check(invalid + " AS o", 1));
+    ask().andExpect(jsonPath("$.progress.state").value("FAILED"));
+    verify(gateway, times(3)).generate(any(), anyString());
+  }
+
+  @Test
+  void stopsForPermissionDuplicatesAndInvalidDependencies() throws Exception {
+    sequence(check(COUNT, 0), "{\"type\":\"CLARIFICATION\",\"question\":\"Expand the region?\"}");
+    ask().andExpect(jsonPath("$.investigation.clarification").value("Expand the region?"));
+    sequence(check(COUNT, 0), check(COUNT, 1));
+    ask().andExpect(jsonPath("$.investigation.stop").value("REPEATED"));
+    sequence(check(COUNT, 0), check(COUNT, 2));
+    ask().andExpect(jsonPath("$.progress.state").value("FAILED"));
+    sequence(check(COUNT, 0), check("DELETE FROM public.orders", 1));
+    ask().andExpect(jsonPath("$.progress.state").value("FAILED"));
+    verify(gateway, times(8)).generate(any(), anyString());
   }
 
   private ResultActions ask() throws Exception {
@@ -415,6 +556,19 @@ class QuestionApiTest extends DatabaseTest {
             .andExpect(jsonPath("$.truncated").value(true))
             .andExpect(jsonPath("$.chart").doesNotExist())
             .andExpect(jsonPath("$.rows.length()").value(10000));
+        for (int limit : List.of(11, 10000, 10001)) {
+          String first =
+              projection
+                  .replace("10000", Integer.toString(limit))
+                  .replace("\"SQL\"", "\"CHECK\",\"purpose\":\"Compare\",\"inScope\":true");
+          sequence(first, check("SELECT count(*) FROM public.workspace_sample", 1), FINISH);
+          ask()
+              .andExpect(jsonPath("$.rows.length()").value(Math.min(limit, 10000)))
+              .andExpect(jsonPath("$.truncated").value(limit > 10000))
+              .andExpect(jsonPath("$.investigation.following[0].rows[0][0]").value("10001"));
+        }
+        verify(gateway, never()).generate(any(), contains("9007199254740993.01"));
+        reply(projection);
         admin.execute("ALTER TABLE workspace_sample DROP COLUMN new_value");
         ask()
             .andExpect(
@@ -709,15 +863,18 @@ class QuestionApiTest extends DatabaseTest {
   }
 
   private java.util.concurrent.CountDownLatch delayModel(int count) {
-    return delayModel(count, false);
+    return delayModel(count, "GENERATING");
   }
 
-  private java.util.concurrent.CountDownLatch delayModel(int count, boolean correction) {
+  private java.util.concurrent.CountDownLatch delayModel(int count, String stage) {
     var started = new java.util.concurrent.CountDownLatch(count);
     doAnswer(
             call -> {
               ModelGateway.Prompt<?> prompt = call.getArgument(0);
-              if (correction && !prompt.version().equals("sql-correction-v1"))
+              if (stage.equals("REVIEWING_1") && prompt.version().equals("sql-generation-v10"))
+                return new ModelGateway.Success<>(
+                    json.readValue(check(COUNT, 0), prompt.type()), null);
+              if (stage.equals("CORRECTING") && !prompt.version().equals("sql-correction-v2"))
                 return new ModelGateway.Success<>(
                     json.readValue(
                         LATEST.replace("id, placed_at", "missing_column, placed_at"),
@@ -737,9 +894,10 @@ class QuestionApiTest extends DatabaseTest {
   }
 
   @org.junit.jupiter.params.ParameterizedTest
-  @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
-  void streamsOnlyPrivateProgressAndDiscardsLateResults(boolean correction) throws Exception {
-    var started = delayModel(1, correction);
+  @org.junit.jupiter.params.provider.ValueSource(
+      strings = {"GENERATING", "CORRECTING", "REVIEWING_1"})
+  void streamsOnlyPrivateProgressAndDiscardsLateResults(String stage) throws Exception {
+    var started = delayModel(1, stage);
     String url = accepted("sensitive question");
     assertThat(started.await(3, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
     String path = url + "/versions/1";
@@ -762,12 +920,12 @@ class QuestionApiTest extends DatabaseTest {
         .andExpect(jsonPath("$.rows").doesNotExist());
     stream.getAsyncResult(3000);
     assertThat(stream.getResponse().getContentAsString())
-        .contains(correction ? "CORRECTING" : "GENERATING")
+        .contains(stage)
         .doesNotContain("sensitive", "orders", "sql");
     var reconnect = mvc.perform(get(path + "/events").with(owner)).andReturn();
     reconnect.getAsyncResult(3000);
     assertThat(reconnect.getResponse().getContentAsString()).contains("CANCELLED");
-    verify(gateway, times(correction ? 2 : 1)).generate(any(), anyString());
+    verify(gateway, times(stage.equals("GENERATING") ? 1 : 2)).generate(any(), anyString());
     reply(LATEST);
     revise(url, owner, "{\"expectedVersion\":1}")
         .andExpect(jsonPath("$.progress.state").value("COMPLETED"));
@@ -803,9 +961,10 @@ class QuestionApiTest extends DatabaseTest {
     ask().andExpect(jsonPath("$.rows.length()").value(5));
   }
 
-  @Test
-  void retirementStopsOutstandingWorkWithoutPublishingEvidence() throws Exception {
-    var started = delayModel(1);
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"GENERATING", "REVIEWING_1"})
+  void retirementStopsOutstandingWorkWithoutPublishingEvidence(String stage) throws Exception {
+    var started = delayModel(1, stage);
     String url = accepted("Private orders");
     assertThat(started.await(3, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
     db.update("UPDATE membership SET active=false WHERE subject='alice'");

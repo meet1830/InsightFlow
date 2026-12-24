@@ -4,11 +4,9 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.meetmehta.insightflow.execution.api.QueryExecutor;
 import com.meetmehta.insightflow.generation.api.SqlGenerator;
-import com.meetmehta.insightflow.generation.api.SqlGenerator.Correction;
 import com.meetmehta.insightflow.glossary.api.GlossaryLookup.Definition;
 import com.meetmehta.insightflow.glossary.api.GlossaryWriter;
 import com.meetmehta.insightflow.identity.api.Access;
-import com.meetmehta.insightflow.validation.api.SqlValidator;
 import java.time.Instant;
 import java.util.*;
 import org.springframework.dao.DataAccessException;
@@ -24,9 +22,7 @@ class QuestionService {
   private final TransactionTemplate transactions;
   private final Access access;
   private final GlossaryWriter glossary;
-  private final SqlGenerator generator;
-  private final SqlValidator validator;
-  private final QueryExecutor executor;
+  private final Analysis analysis;
   private final JdbcTemplate db;
   private final ObjectMapper json;
   private final Investigations runs;
@@ -35,9 +31,7 @@ class QuestionService {
       TransactionTemplate transactions,
       Access access,
       GlossaryWriter glossary,
-      SqlGenerator generator,
-      SqlValidator validator,
-      QueryExecutor executor,
+      Analysis analysis,
       JdbcTemplate db,
       ObjectMapper json,
       Investigations runs) {
@@ -45,9 +39,7 @@ class QuestionService {
     this.transactions = transactions;
     this.access = access;
     this.glossary = glossary;
-    this.generator = generator;
-    this.validator = validator;
-    this.executor = executor;
+    this.analysis = analysis;
     this.db = db;
     this.json = json;
   }
@@ -82,6 +74,8 @@ class QuestionService {
     UNCONFIRMED
   }
 
+  record Investigation(String stop, String clarification, List<Answer> following) {}
+
   @JsonInclude(JsonInclude.Include.NON_NULL)
   record Answer(
       UUID id,
@@ -96,12 +90,33 @@ class QuestionService {
       Boolean truncated,
       List<String> clarificationPoints,
       GlossaryWriter.Proposal proposal,
-      ChartAnalyzer.Chart chart)
+      ChartAnalyzer.Chart chart,
+      SqlGenerator.Check check,
+      Investigation investigation)
       implements Result {
     Answer {
       // F010 snapshots predate glossary retrieval.
       if (type == null) type = Kind.TABLE;
       if (definitions == null) definitions = List.of();
+    }
+
+    Answer conclude(String stop, String clarification, List<Answer> following) {
+      return new Answer(
+          id,
+          question,
+          type,
+          definitions,
+          sql,
+          parameters,
+          assumptions,
+          columns,
+          rows,
+          truncated,
+          clarificationPoints,
+          proposal,
+          chart,
+          check,
+          new Investigation(stop, clarification, List.copyOf(following)));
     }
 
     @Override
@@ -144,7 +159,7 @@ class QuestionService {
         start,
         job -> {
           job.stage("GENERATING");
-          Result result = calculate(attempt.id(), attempt.question(), job);
+          Result result = analysis.calculate(attempt.id(), attempt.question(), job);
           if (result instanceof Answer answer)
             finish(owner, attempt, answer.type(), json.writeValueAsString(answer), null, job);
           else
@@ -254,124 +269,6 @@ class QuestionService {
           HttpStatus.CONFLICT,
           "The glossary changed. Retry the question to review the latest wording.");
     }
-  }
-
-  private Result calculate(UUID id, String question, Investigations.Job job) {
-    return attempt(id, question, job, generator.generate(question.strip()), null);
-  }
-
-  private Result correct(
-      UUID id,
-      String question,
-      Investigations.Job job,
-      SqlGenerator.Candidate candidate,
-      Correction reason) {
-    job.stage("CORRECTING");
-    return attempt(
-        id, question, job, generator.correct(question.strip(), candidate, reason), candidate);
-  }
-
-  private Result attempt(
-      UUID id,
-      String question,
-      Investigations.Job job,
-      SqlGenerator.Outcome generated,
-      SqlGenerator.Candidate previous) {
-    if (generated instanceof SqlGenerator.Clarification followUp) {
-      return new Notice(id, question, Kind.CLARIFICATION, followUp.question(), null);
-    }
-    if (generated instanceof SqlGenerator.DefinitionAnswer meaning)
-      return new Answer(
-          id,
-          question.strip(),
-          Kind.DEFINITION,
-          meaning.definitions(),
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null,
-          null);
-    if (generated == SqlGenerator.InputFailure.GLOSSARY_UNAVAILABLE)
-      throw new Failure(
-          HttpStatus.SERVICE_UNAVAILABLE, "The shared glossary is unavailable. Try again.");
-    if (generated instanceof SqlGenerator.ModelFailure failure
-        && failure.reason() == com.meetmehta.insightflow.model.api.ModelGateway.Reason.UNAVAILABLE)
-      throw new Failure(
-          HttpStatus.SERVICE_UNAVAILABLE,
-          "The AI service is temporarily unavailable. Please retry in a moment.");
-    if (generated instanceof SqlGenerator.ModelFailure)
-      throw new Failure(HttpStatus.BAD_GATEWAY, "The model could not generate a query. Try again.");
-    if (!(generated instanceof SqlGenerator.Candidate candidate))
-      throw new Failure(HttpStatus.SERVICE_UNAVAILABLE, "The analytics schema is unavailable.");
-    job.stage("VALIDATING");
-    var validation = validator.validate(candidate);
-    if (validation == SqlValidator.Rejection.SCHEMA_UNAVAILABLE)
-      throw new Failure(HttpStatus.SERVICE_UNAVAILABLE, "The analytics schema is unavailable.");
-    if (previous == null && validation instanceof SqlValidator.Rejection rejection) {
-      Correction reason =
-          switch (rejection) {
-            case COLUMN_ERROR -> Correction.COLUMN;
-            case TYPE_MISMATCH -> Correction.TYPE;
-            case GROUPING_ERROR -> Correction.GROUPING;
-            default -> null;
-          };
-      if (reason != null) return correct(id, question, job, candidate, reason);
-    }
-    if (!(validation instanceof SqlValidator.ValidatedQuery query))
-      throw new Failure(
-          HttpStatus.UNPROCESSABLE_CONTENT,
-          previous == null
-              ? "The generated query failed validation. No query was run."
-              : "The corrected query failed validation. No rows were returned.");
-    if (previous != null
-        && previous.sql().equals(candidate.sql())
-        && previous.parameters().equals(candidate.parameters()))
-      throw new Failure(
-          HttpStatus.UNPROCESSABLE_CONTENT,
-          "The correction repeated the failed query. No rows were returned.");
-    job.stage("EXECUTING");
-    var result = executor.execute(query);
-    if (previous == null) {
-      if (result == QueryExecutor.Failure.MISSING_OBJECT)
-        return correct(id, question, job, candidate, Correction.SCHEMA);
-      if (result == QueryExecutor.Failure.DIVISION_BY_ZERO)
-        return correct(id, question, job, candidate, Correction.DENOMINATOR);
-    }
-    if (result == QueryExecutor.Failure.TIMEOUT)
-      throw new Failure(
-          HttpStatus.GATEWAY_TIMEOUT, "The query exceeded 30 seconds. Narrow the question.");
-    if (!(result instanceof QueryExecutor.Table table))
-      throw new Failure(
-          HttpStatus.SERVICE_UNAVAILABLE,
-          "The query could not be completed. No rows were returned.");
-
-    var bindings =
-        query.parameters().stream()
-            .map(p -> new Binding(p.type().name(), p.value().toString()))
-            .toList();
-    // Use column types plus exact text to avoid JavaScript numeric rounding.
-    var rows =
-        table.rows().stream()
-            .map(row -> row.stream().map(cell -> Objects.toString(cell, null)).toList())
-            .toList();
-    return new Answer(
-        id,
-        question.strip(),
-        Kind.TABLE,
-        candidate.definitions(),
-        query.sql(),
-        bindings,
-        candidate.assumptions(),
-        table.columns(),
-        rows,
-        table.truncated(),
-        candidate.clarificationPoints(),
-        candidate.proposal(),
-        ChartAnalyzer.analyze(table.columns(), rows, table.truncated()));
   }
 
   private void finish(

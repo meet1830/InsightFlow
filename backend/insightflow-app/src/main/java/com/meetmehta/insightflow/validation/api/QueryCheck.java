@@ -81,6 +81,41 @@ final class QueryCheck {
     this.parameters = parameters;
   }
 
+  // Synthetic observations only. Never infer aggregate status from aliases or JDBC types.
+  static boolean summaryProjection(Select select, List<Table> catalog) {
+    if (!(select instanceof PlainSelect plain)) return false;
+    boolean aggregate = false;
+    for (var item : plain.getSelectItems()) {
+      if (!(item.getExpression() instanceof Function function)) return false;
+      switch (function.getName().toLowerCase(Locale.ROOT)) {
+        case "date_trunc" -> {}
+        case "count" -> aggregate = true;
+        case "sum", "avg" -> {
+          var args = function.getParameters();
+          if (args == null || args.size() != 1 || !(args.get(0) instanceof Column column))
+            return false;
+          String field = name(column.getColumnName());
+          if (field.toLowerCase(Locale.ROOT).matches("(.*_)?(id|key|code|phone|zip)")
+              || catalog.stream()
+                  .anyMatch(
+                      table ->
+                          table.keys().stream().anyMatch(key -> key.columns().contains(field))
+                              || table.foreignKeys().stream()
+                                  .anyMatch(
+                                      key ->
+                                          key.columns().stream()
+                                              .anyMatch(pair -> pair.source().equals(field)))))
+            return false;
+          aggregate = true;
+        }
+        default -> {
+          return false;
+        }
+      }
+    }
+    return aggregate;
+  }
+
   void check(Select select) {
     read(select);
     if (bindings.size() != parameters.size()) throw new Denied(PARAMETER_MISMATCH);
