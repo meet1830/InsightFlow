@@ -1,3 +1,4 @@
+import { Investigation, type Progress } from "./Investigation";
 import { ResultChart, type Chart } from "./ResultChart";
 import {
   RotateCcw,
@@ -237,7 +238,11 @@ function Results({ answer }: { answer: Answer }) {
   );
 }
 
-type Version = { version: number; latestVersion: number } & (
+type Version = {
+  progress?: Progress | null;
+  version: number;
+  latestVersion: number;
+} & (
   | Answer
   | {
       id: string;
@@ -428,6 +433,10 @@ export function Workspace({
     );
   }
 
+  const running = view?.type === "UNCONFIRMED" && view.progress;
+  const path = view
+    ? endpoint + "/" + encodeURIComponent(view.id) + "/versions/" + view.version
+    : "";
   return (
     <section className="grid min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:grid-cols-[15rem_minmax(0,1fr)]">
       <aside className="space-y-4 border-b border-slate-200 bg-slate-50 p-4 md:border-r md:border-b-0">
@@ -521,16 +530,18 @@ export function Workspace({
                 <h3 className="min-w-0 flex-1 basis-48 text-lg font-semibold whitespace-pre-wrap break-words">
                   {view.question}
                 </h3>
-                <div className="flex gap-2">
-                  <Button onClick={() => submit(true)}>
-                    <RotateCcw size={15} />
-                    Retry
-                  </Button>
-                  <Button onClick={() => setEditing(true)}>
-                    <Pencil size={15} />
-                    Edit
-                  </Button>
-                </div>
+                {!running && (
+                  <div className="flex gap-2">
+                    <Button onClick={() => submit(true)}>
+                      <RotateCcw size={15} />
+                      Retry
+                    </Button>
+                    <Button onClick={() => setEditing(true)}>
+                      <Pencil size={15} />
+                      Edit
+                    </Button>
+                  </div>
+                )}
               </div>
               {view.latestVersion > 1 && (
                 <div className="flex items-center gap-2 text-sm">
@@ -563,7 +574,25 @@ export function Workspace({
                   {view.clarification} Edit your question and ask again.
                 </p>
               )}
-              {view.type === "UNCONFIRMED" && (
+              {running && (
+                <Investigation
+                  key={path + "-" + revision}
+                  initial={running}
+                  path={path}
+                  refresh={() => {
+                    setRevision((value) => value + 1);
+                    open(view.id, view.version);
+                  }}
+                  cancel={() =>
+                    void request(path + "/cancel", onExpired, {
+                      body: {},
+                      text: view.question,
+                      token: csrfToken,
+                    })
+                  }
+                />
+              )}
+              {view.type === "UNCONFIRMED" && !running && (
                 <p role="status">
                   Outcome unconfirmed. This request may still be running. Reopen
                   to check for a result.

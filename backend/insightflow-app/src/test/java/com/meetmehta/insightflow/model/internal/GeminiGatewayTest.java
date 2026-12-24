@@ -72,6 +72,27 @@ class GeminiGatewayTest extends GeminiFixture {
   }
 
   @Test
+  void cancellationAbortsOnlyThePendingTransport() throws Exception {
+    streamWhitespace = true;
+    var token = new com.meetmehta.insightflow.work.api.Cancellation();
+    var result = new java.util.concurrent.CompletableFuture<Result<Label>>();
+    var worker =
+        Thread.startVirtualThread(
+            () -> token.run(() -> result.complete(gateway.generate(LABEL, "book"))));
+    org.awaitility.Awaitility.await()
+        .atMost(java.time.Duration.ofSeconds(2))
+        .until(() -> calls.get() == 1);
+    token.cancel();
+    assertThat(result.get(1500, java.util.concurrent.TimeUnit.MILLISECONDS))
+        .isInstanceOf(Failure.class);
+    worker.join();
+    assertThat(disconnected.await(1, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+    streamWhitespace = false;
+    assertThat(gateway.generate(LABEL, "book")).isInstanceOf(Success.class);
+    assertThat(calls.get()).isEqualTo(2);
+  }
+
+  @Test
   void timeoutAllowsNextCall() {
     delayed = true;
     fails(Reason.TIMEOUT);

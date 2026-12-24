@@ -12,6 +12,7 @@ type Summary = {
   id: string;
   question: string;
   type: keyof typeof labels;
+  state?: string | null;
   savedAt: string | null;
 };
 
@@ -99,7 +100,18 @@ export function AnswerHistory({
                 {item.question}
               </span>
               <span className="text-xs text-slate-600">
-                {labels[item.type]} ·{" "}
+                {item.state &&
+                [
+                  "QUEUED",
+                  "RUNNING",
+                  "CANCELLING",
+                  "CANCELLED",
+                  "TIMED_OUT",
+                  "INTERRUPTED",
+                ].includes(item.state)
+                  ? item.state.toLowerCase().replace("_", " ")
+                  : labels[item.type]}{" "}
+                ·{" "}
                 {item.savedAt
                   ? new Date(item.savedAt).toLocaleString()
                   : "Time unavailable"}
