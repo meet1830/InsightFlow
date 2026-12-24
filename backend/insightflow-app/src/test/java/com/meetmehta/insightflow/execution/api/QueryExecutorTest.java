@@ -169,7 +169,7 @@ class QueryExecutorTest extends DatabaseTest {
     assertThat(executor.execute(query)).isEqualTo(ACCESS_DENIED);
     admin.execute("GRANT SELECT ON execution_sample TO analytics_reader");
     admin.execute("ALTER TABLE execution_sample DROP COLUMN id");
-    assertThat(executor.execute(query)).isEqualTo(SCHEMA_CHANGED);
+    assertThat(executor.execute(query)).isEqualTo(MISSING_OBJECT);
   }
 
   @Test
@@ -180,7 +180,7 @@ class QueryExecutorTest extends DatabaseTest {
                 validate("SELECT payload FROM public.execution_sample WHERE id = ?", 0)))
         .isEqualTo(UNSUPPORTED_TYPE);
     assertThat(executor.execute(validate("SELECT 1 / 0 FROM public.orders")))
-        .isEqualTo(EXECUTION_FAILED);
+        .isEqualTo(DIVISION_BY_ZERO);
     assertThat(read("SELECT id FROM public.orders").rows()).isNotEmpty();
   }
 

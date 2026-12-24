@@ -68,7 +68,7 @@ final class GeminiGateway implements ModelGateway, AutoCloseable {
       model = null;
       return;
     }
-    // Disable retries in both the SDK and Spring AI.
+    // Only the HTTP interceptor retries. Keep SDK and Spring AI attempts at one.
     client =
         Client.builder()
             .apiKey(key)
@@ -76,7 +76,10 @@ final class GeminiGateway implements ModelGateway, AutoCloseable {
                 ClientOptions.builder().customHttpClient(transport(settings.timeout())).build())
             .httpOptions(
                 http.timeout(Math.toIntExact(settings.timeout().toMillis()))
-                    .retryOptions(HttpRetryOptions.builder().attempts(1))
+                    .retryOptions(
+                        HttpRetryOptions.builder()
+                            .attempts(1)
+                            .httpStatusCodes(java.util.List.<Integer>of()))
                     .build())
             .build();
     model =
@@ -99,6 +102,15 @@ final class GeminiGateway implements ModelGateway, AutoCloseable {
         .connectTimeout(timeout)
         .writeTimeout(timeout)
         .retryOnConnectionFailure(false)
+        .addInterceptor(GeminiGateway::retryServerErrors)
+        .addNetworkInterceptor(
+            chain -> {
+              var response = chain.proceed(chain.request());
+              // OkHttp can replay a 503 with Retry-After: 0 independently of our budget.
+              if (response.code() == 503 && "0".equals(response.header("Retry-After")))
+                return response.newBuilder().removeHeader("Retry-After").build();
+              return response;
+            })
         .eventListenerFactory(
             call ->
                 new EventListener() {
@@ -124,6 +136,26 @@ final class GeminiGateway implements ModelGateway, AutoCloseable {
                   }
                 })
         .build();
+  }
+
+  // One OkHttp call deadline covers all attempts and waits.
+  private static okhttp3.Response retryServerErrors(okhttp3.Interceptor.Chain chain)
+      throws java.io.IOException {
+    for (int retry = 0; ; retry++) {
+      var response = chain.proceed(chain.request());
+      if (response.code() < 500 || response.code() >= 600 || retry == 4) return response;
+      response.close();
+      try {
+        long until = System.nanoTime() + Duration.ofMillis(500L << retry).toNanos();
+        while (System.nanoTime() < until) {
+          if (chain.call().isCanceled()) throw new InterruptedIOException("Request cancelled");
+          Thread.sleep(25);
+        }
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+        throw new InterruptedIOException("Retry interrupted");
+      }
+    }
   }
 
   @Override

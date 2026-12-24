@@ -63,12 +63,54 @@ class GeminiGatewayTest extends GeminiFixture {
   }
 
   @ParameterizedTest
-  @ValueSource(ints = {429, 503})
+  @ValueSource(ints = {429, 400})
   void classifiesProviderFailureOnce(int code, CapturedOutput logs) {
     status = code;
     body = "{\"error\":{\"code\":" + code + ",\"message\":\"sentinel-provider\"}}";
     fails(code == 429 ? Reason.RATE_LIMITED : Reason.UNAVAILABLE);
     assertThat(logs.getAll()).doesNotContain("sentinel");
+  }
+
+  @Test
+  void recoversFromServiceUnavailable() {
+    transientFailures = 2;
+    assertThat(gateway.generate(LABEL, "book")).isInstanceOf(Success.class);
+    assertThat(calls.get()).isEqualTo(3);
+  }
+
+  @Test
+  void stopsAfterFourRetries(CapturedOutput logs) {
+    status = 502;
+    body = "sentinel-provider";
+    try (var service = create(true, "sentinel-key", 15)) {
+      var result = service.generate(LABEL, "book");
+      assertThat(result).isEqualTo(new Failure<>(Reason.UNAVAILABLE, result.metadata()));
+      assertThat(result.metadata().elapsed())
+          .isGreaterThanOrEqualTo(java.time.Duration.ofMillis(7500));
+      assertThat(calls.get()).isEqualTo(5);
+      assertThat(logs.getAll()).doesNotContain("sentinel");
+    }
+  }
+
+  @Test
+  void cancellationDuringBackoffPreventsAnotherRequest() throws Exception {
+    transientFailures = 5;
+    var token = new com.meetmehta.insightflow.work.api.Cancellation();
+    var worker = Thread.startVirtualThread(() -> token.run(() -> gateway.generate(LABEL, "book")));
+    org.awaitility.Awaitility.await()
+        .atMost(java.time.Duration.ofSeconds(2))
+        .until(() -> calls.get() == 2);
+    token.cancel();
+    assertThat(worker.join(java.time.Duration.ofMillis(750))).isTrue();
+    assertThat(calls.get()).isEqualTo(2);
+  }
+
+  @Test
+  void backoffSharesTheCallDeadline() {
+    transientFailures = 5;
+    var result = gateway.generate(LABEL, "book");
+    assertThat(result).isEqualTo(new Failure<>(Reason.TIMEOUT, result.metadata()));
+    assertThat(calls.get()).isBetween(1, 3);
   }
 
   @Test

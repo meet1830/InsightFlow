@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.meetmehta.insightflow.execution.api.QueryExecutor;
 import com.meetmehta.insightflow.generation.api.SqlGenerator;
+import com.meetmehta.insightflow.generation.api.SqlGenerator.Correction;
 import com.meetmehta.insightflow.glossary.api.GlossaryLookup.Definition;
 import com.meetmehta.insightflow.glossary.api.GlossaryWriter;
 import com.meetmehta.insightflow.identity.api.Access;
@@ -256,7 +257,26 @@ class QuestionService {
   }
 
   private Result calculate(UUID id, String question, Investigations.Job job) {
-    var generated = generator.generate(question.strip());
+    return attempt(id, question, job, generator.generate(question.strip()), null);
+  }
+
+  private Result correct(
+      UUID id,
+      String question,
+      Investigations.Job job,
+      SqlGenerator.Candidate candidate,
+      Correction reason) {
+    job.stage("CORRECTING");
+    return attempt(
+        id, question, job, generator.correct(question.strip(), candidate, reason), candidate);
+  }
+
+  private Result attempt(
+      UUID id,
+      String question,
+      Investigations.Job job,
+      SqlGenerator.Outcome generated,
+      SqlGenerator.Candidate previous) {
     if (generated instanceof SqlGenerator.Clarification followUp) {
       return new Notice(id, question, Kind.CLARIFICATION, followUp.question(), null);
     }
@@ -278,6 +298,11 @@ class QuestionService {
     if (generated == SqlGenerator.InputFailure.GLOSSARY_UNAVAILABLE)
       throw new Failure(
           HttpStatus.SERVICE_UNAVAILABLE, "The shared glossary is unavailable. Try again.");
+    if (generated instanceof SqlGenerator.ModelFailure failure
+        && failure.reason() == com.meetmehta.insightflow.model.api.ModelGateway.Reason.UNAVAILABLE)
+      throw new Failure(
+          HttpStatus.SERVICE_UNAVAILABLE,
+          "The AI service is temporarily unavailable. Please retry in a moment.");
     if (generated instanceof SqlGenerator.ModelFailure)
       throw new Failure(HttpStatus.BAD_GATEWAY, "The model could not generate a query. Try again.");
     if (!(generated instanceof SqlGenerator.Candidate candidate))
@@ -286,12 +311,36 @@ class QuestionService {
     var validation = validator.validate(candidate);
     if (validation == SqlValidator.Rejection.SCHEMA_UNAVAILABLE)
       throw new Failure(HttpStatus.SERVICE_UNAVAILABLE, "The analytics schema is unavailable.");
+    if (previous == null && validation instanceof SqlValidator.Rejection rejection) {
+      Correction reason =
+          switch (rejection) {
+            case COLUMN_ERROR -> Correction.COLUMN;
+            case TYPE_MISMATCH -> Correction.TYPE;
+            case GROUPING_ERROR -> Correction.GROUPING;
+            default -> null;
+          };
+      if (reason != null) return correct(id, question, job, candidate, reason);
+    }
     if (!(validation instanceof SqlValidator.ValidatedQuery query))
       throw new Failure(
           HttpStatus.UNPROCESSABLE_CONTENT,
-          "The generated query failed validation. No query was run.");
+          previous == null
+              ? "The generated query failed validation. No query was run."
+              : "The corrected query failed validation. No rows were returned.");
+    if (previous != null
+        && previous.sql().equals(candidate.sql())
+        && previous.parameters().equals(candidate.parameters()))
+      throw new Failure(
+          HttpStatus.UNPROCESSABLE_CONTENT,
+          "The correction repeated the failed query. No rows were returned.");
     job.stage("EXECUTING");
     var result = executor.execute(query);
+    if (previous == null) {
+      if (result == QueryExecutor.Failure.MISSING_OBJECT)
+        return correct(id, question, job, candidate, Correction.SCHEMA);
+      if (result == QueryExecutor.Failure.DIVISION_BY_ZERO)
+        return correct(id, question, job, candidate, Correction.DENOMINATOR);
+    }
     if (result == QueryExecutor.Failure.TIMEOUT)
       throw new Failure(
           HttpStatus.GATEWAY_TIMEOUT, "The query exceeded 30 seconds. Narrow the question.");

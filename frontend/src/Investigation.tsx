@@ -10,6 +10,7 @@ const labels: Record<string, string> = {
   QUEUED: "Waiting for a worker",
   RUNNING: "Analyzing your question",
   GENERATING: "Preparing the query",
+  CORRECTING: "Correcting SQL",
   VALIDATING: "Checking the query",
   EXECUTING: "Running the query",
   SAVING: "Saving evidence",

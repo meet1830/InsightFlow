@@ -7,6 +7,7 @@ import com.meetmehta.insightflow.analytics.api.SchemaDiscovery;
 import com.meetmehta.insightflow.analytics.api.SchemaDiscovery.*;
 import com.meetmehta.insightflow.generation.api.*;
 import com.meetmehta.insightflow.generation.api.SqlGenerator.*;
+import com.meetmehta.insightflow.glossary.api.GlossaryLookup;
 import com.meetmehta.insightflow.identity.api.Access;
 import com.meetmehta.insightflow.model.api.ModelGateway.Reason;
 import com.meetmehta.insightflow.model.internal.GeminiFixture;
@@ -194,6 +195,42 @@ class SqlGeneratorTest extends GeminiFixture {
             });
     assertThat(generator.generate("Latest orders")).isEqualTo(InputFailure.GLOSSARY_UNAVAILABLE);
     assertThat(calls.get()).isZero();
+  }
+
+  @Test
+  void correctionRefreshesSchemaButKeepsOriginalGlossaryAndOmitsFailedSql() {
+    var lookup = mock(GlossaryLookup.class);
+    var definition =
+        new GlossaryLookup.Definition(java.util.UUID.randomUUID(), 1, "Sales", "Original wording");
+    when(lookup.matching("Sales")).thenReturn(List.of(definition));
+    generator = new SqlGenerator(access, discovery, gateway, lookup);
+    reply(
+        """
+    {"type":"SQL","usedRefs":[],"sql":"SELECT failed_sentinel FROM public.orders","parameters":[],"assumptions":[]}
+    """,
+        true);
+    var original = (Candidate) generator.generate("Sales");
+    when(discovery.discover())
+        .thenReturn(
+            List.of(
+                new Table(
+                    new Name("public", "orders"),
+                    "updated schema",
+                    List.of(new Column("id", "bigint", false, null)),
+                    List.of(),
+                    List.of())));
+    reply(
+        """
+    {"type":"SQL","usedRefs":["d1"],"sql":"SELECT id FROM public.orders","parameters":[],"assumptions":[]}
+    """,
+        true);
+    var corrected = (Candidate) generator.correct("Sales", original, Correction.COLUMN);
+    assertThat(request)
+        .contains("updated schema", "Original wording", "ambiguous columns")
+        .doesNotContain("failed_sentinel", "sentinel-comment");
+    assertThat(corrected.definitions()).containsExactly(definition);
+    verify(lookup).matching("Sales");
+    verify(access, times(2)).requireAnalyst();
   }
 
   @Test

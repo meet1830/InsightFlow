@@ -77,9 +77,15 @@ class QuestionApiTest extends DatabaseTest {
   }
 
   private void reply(String response) {
+    replies(response, response);
+  }
+
+  private void replies(String initial, String replacement) {
     doAnswer(
             call -> {
               ModelGateway.Prompt<?> prompt = call.getArgument(0);
+              String response =
+                  prompt.version().equals("sql-correction-v1") ? replacement : initial;
               return new ModelGateway.Success<>(json.readValue(response, prompt.type()), null);
             })
         .when(gateway)
@@ -323,6 +329,64 @@ class QuestionApiTest extends DatabaseTest {
   }
 
   @Test
+  void correctsMissingColumnWithoutSendingFailedSql() throws Exception {
+    replies(LATEST.replace("id, placed_at", "missing_sentinel, placed_at"), LATEST);
+    ask().andExpect(jsonPath("$.rows.length()").value(5)).andExpect(jsonPath("$.version").value(1));
+    verify(gateway, times(2)).generate(any(), anyString());
+    verify(gateway, never()).generate(any(), contains("missing_sentinel"));
+  }
+
+  @Test
+  void correctsDivisionByZeroOnce() throws Exception {
+    replies(
+        LATEST.replace("id, placed_at", "1 / 0 AS ratio, placed_at"),
+        LATEST.replace("id, placed_at", "1 / NULLIF(0,0) AS ratio, placed_at"));
+    ask().andExpect(jsonPath("$.rows[0][0]").value(org.hamcrest.Matchers.nullValue()));
+    verify(gateway, times(2)).generate(any(), anyString());
+  }
+
+  @Test
+  void stopsRepeatedExecutionFailure() throws Exception {
+    reply(LATEST.replace("id, placed_at", "1 / 0 AS ratio, placed_at"));
+    ask()
+        .andExpect(
+            jsonPath("$.detail")
+                .value("The correction repeated the failed query. No rows were returned."));
+    verify(gateway, times(2)).generate(any(), anyString());
+  }
+
+  @Test
+  void denialNeverTriggersCorrection() throws Exception {
+    reply(
+        """
+      {"type":"SQL","usedRefs":[],"sql":"DELETE FROM public.orders","parameters":[],"assumptions":[]}
+      """);
+    ask().andExpect(jsonPath("$.progress.state").value("FAILED"));
+    verify(gateway).generate(any(), anyString());
+  }
+
+  @Test
+  void distinguishesProviderOutageFromSqlFailure() throws Exception {
+    doReturn(new ModelGateway.Failure<>(ModelGateway.Reason.UNAVAILABLE, null))
+        .when(gateway)
+        .generate(any(), anyString());
+    ask()
+        .andExpect(
+            jsonPath("$.detail")
+                .value("The AI service is temporarily unavailable. Please retry in a moment."));
+    verify(gateway).generate(any(), anyString());
+  }
+
+  @Test
+  void rejectsUnsafeReplacement() throws Exception {
+    replies(
+        LATEST.replace("id, placed_at", "missing_column, placed_at"),
+        LATEST.replace("SELECT id, placed_at", "DELETE"));
+    ask().andExpect(jsonPath("$.progress.state").value("FAILED"));
+    verify(gateway, times(2)).generate(any(), anyString());
+  }
+
+  @Test
   void discoversAddedColumnAndDistinguishesFullFromTruncated() throws Exception {
     try (var connection =
             java.sql.DriverManager.getConnection(
@@ -355,7 +419,7 @@ class QuestionApiTest extends DatabaseTest {
         ask()
             .andExpect(
                 jsonPath("$.detail")
-                    .value("The generated query failed validation. No query was run."));
+                    .value("The corrected query failed validation. No rows were returned."));
       } finally {
         admin.execute("DROP TABLE workspace_sample");
       }
@@ -645,16 +709,26 @@ class QuestionApiTest extends DatabaseTest {
   }
 
   private java.util.concurrent.CountDownLatch delayModel(int count) {
+    return delayModel(count, false);
+  }
+
+  private java.util.concurrent.CountDownLatch delayModel(int count, boolean correction) {
     var started = new java.util.concurrent.CountDownLatch(count);
     doAnswer(
             call -> {
+              ModelGateway.Prompt<?> prompt = call.getArgument(0);
+              if (correction && !prompt.version().equals("sql-correction-v1"))
+                return new ModelGateway.Success<>(
+                    json.readValue(
+                        LATEST.replace("id, placed_at", "missing_column, placed_at"),
+                        prompt.type()),
+                    null);
               var release = new java.util.concurrent.CountDownLatch(1);
               try (var ignored =
                   com.meetmehta.insightflow.work.api.Cancellation.onCancel(release::countDown)) {
                 started.countDown();
                 release.await(10, java.util.concurrent.TimeUnit.SECONDS);
               }
-              ModelGateway.Prompt<?> prompt = call.getArgument(0);
               return new ModelGateway.Success<>(json.readValue(LATEST, prompt.type()), null);
             })
         .when(gateway)
@@ -662,9 +736,10 @@ class QuestionApiTest extends DatabaseTest {
     return started;
   }
 
-  @Test
-  void streamsOnlyPrivateProgressAndDiscardsLateResults() throws Exception {
-    var started = delayModel(1);
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+  void streamsOnlyPrivateProgressAndDiscardsLateResults(boolean correction) throws Exception {
+    var started = delayModel(1, correction);
     String url = accepted("sensitive question");
     assertThat(started.await(3, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
     String path = url + "/versions/1";
@@ -687,12 +762,12 @@ class QuestionApiTest extends DatabaseTest {
         .andExpect(jsonPath("$.rows").doesNotExist());
     stream.getAsyncResult(3000);
     assertThat(stream.getResponse().getContentAsString())
-        .contains("GENERATING")
+        .contains(correction ? "CORRECTING" : "GENERATING")
         .doesNotContain("sensitive", "orders", "sql");
     var reconnect = mvc.perform(get(path + "/events").with(owner)).andReturn();
     reconnect.getAsyncResult(3000);
     assertThat(reconnect.getResponse().getContentAsString()).contains("CANCELLED");
-    verify(gateway, times(1)).generate(any(), anyString());
+    verify(gateway, times(correction ? 2 : 1)).generate(any(), anyString());
     reply(LATEST);
     revise(url, owner, "{\"expectedVersion\":1}")
         .andExpect(jsonPath("$.progress.state").value("COMPLETED"));

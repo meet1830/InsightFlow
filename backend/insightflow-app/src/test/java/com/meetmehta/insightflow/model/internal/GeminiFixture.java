@@ -16,6 +16,7 @@ public abstract class GeminiFixture {
   protected final AtomicInteger calls = new AtomicInteger();
   private HttpServer server;
   protected GeminiGateway gateway;
+  protected int transientFailures;
   protected volatile int status = 200;
   protected volatile boolean delayed;
   protected volatile boolean streamWhitespace;
@@ -36,7 +37,7 @@ public abstract class GeminiFixture {
         "/",
         exchange -> {
           try (exchange) {
-            calls.incrementAndGet();
+            int attempt = calls.incrementAndGet();
             request =
                 exchange.getRequestURI().getPath()
                     + new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
@@ -63,9 +64,11 @@ public abstract class GeminiFixture {
                 return;
               }
             }
-            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            boolean unavailable = attempt <= transientFailures;
+            if (unavailable) exchange.getResponseHeaders().set("Retry-After", "0");
+            byte[] bytes = (unavailable ? "busy" : body).getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(status, bytes.length);
+            exchange.sendResponseHeaders(unavailable ? 503 : status, bytes.length);
             exchange.getResponseBody().write(bytes);
           }
         });
@@ -75,9 +78,13 @@ public abstract class GeminiFixture {
   }
 
   protected GeminiGateway create(boolean enabled, String key) {
+    return create(enabled, key, 3);
+  }
+
+  protected GeminiGateway create(boolean enabled, String key, int seconds) {
     return new GeminiGateway(
         new ModelSettings(
-            enabled, "gemini-3.5-flash-lite", "gemini-embedding-2", Duration.ofSeconds(3)),
+            enabled, "gemini-3.5-flash-lite", "gemini-embedding-2", Duration.ofSeconds(seconds)),
         factory.getValidator(),
         key,
         HttpOptions.builder().baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/"));
