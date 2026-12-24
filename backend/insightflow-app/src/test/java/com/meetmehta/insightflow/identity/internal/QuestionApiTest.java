@@ -17,10 +17,8 @@ import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
-import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
-@Transactional
 class QuestionApiTest extends DatabaseTest {
   static final String PATH = "/api/v1/questions";
   static final String LATEST =
@@ -28,8 +26,23 @@ class QuestionApiTest extends DatabaseTest {
  {"type":"SQL","usedRefs":[],"sql":"SELECT id, placed_at FROM public.orders ORDER BY placed_at DESC, id DESC LIMIT ?",
  "parameters":[{"type":"INTEGER","value":5}],"assumptions":["Placement time"]}
  """;
+
+  @org.junit.jupiter.api.AfterEach
+  void resetFixtures() {
+    db.update("DELETE FROM answer_history");
+    db.update("DELETE FROM conversation");
+    db.update("DELETE FROM glossary_term");
+    db.update("DELETE FROM membership WHERE bootstrap IS NULL");
+  }
+
+  private ResultActions completed(
+      ResultActions submission,
+      org.springframework.test.web.servlet.request.RequestPostProcessor user)
+      throws Exception {
+    return InvestigationResult.await(mvc, json, submission, user);
+  }
+
   @Autowired TeamAccess access;
-  @Autowired jakarta.persistence.EntityManager entities;
 
   @Autowired
   @Qualifier("analyticsPool")
@@ -78,6 +91,10 @@ class QuestionApiTest extends DatabaseTest {
   }
 
   private ResultActions ask(String question) throws Exception {
+    return completed(submit(question), owner);
+  }
+
+  private ResultActions submit(String question) throws Exception {
     return mvc.perform(
         post(PATH)
             .with(owner)
@@ -112,13 +129,13 @@ class QuestionApiTest extends DatabaseTest {
     mvc.perform(get(url).with(owner)).andExpect(status().isOk()).andExpect(content().json(body));
     var other = login("bob", "bob");
     db.update("update membership set administrator=true where subject='bob'");
-    entities.clear();
+
     mvc.perform(get(url).with(other)).andExpect(status().isNotFound());
     mvc.perform(get(PATH + "/" + UUID.randomUUID()).with(owner)).andExpect(status().isNotFound());
     ask().andExpect(status().isOk());
     mvc.perform(get(url).with(owner)).andExpect(content().json(body));
     db.update("update membership set active=false where subject='alice'");
-    entities.clear();
+
     assertThat(db.queryForObject("select count(*) from answer_history", Integer.class))
         .isEqualTo(2);
     mvc.perform(get(PATH).with(owner)).andExpect(status().isUnauthorized());
@@ -164,12 +181,14 @@ class QuestionApiTest extends DatabaseTest {
 
   private ResultActions revise(String url, RequestPostProcessor user, String body)
       throws Exception {
-    return mvc.perform(
-        post(url + "/versions")
-            .with(user)
-            .with(csrf())
-            .contentType("application/json")
-            .content(body));
+    return completed(
+        mvc.perform(
+            post(url + "/versions")
+                .with(user)
+                .with(csrf())
+                .contentType("application/json")
+                .content(body)),
+        user);
   }
 
   @Test
@@ -183,8 +202,8 @@ class QuestionApiTest extends DatabaseTest {
         .when(gateway)
         .generate(any(), anyString());
     revise(url, owner, retry)
-        .andExpect(status().isBadGateway())
-        .andExpect(jsonPath("$.conversationId").value(id))
+        .andExpect(jsonPath("$.type").value("FAILED"))
+        .andExpect(jsonPath("$.id").value(id))
         .andExpect(jsonPath("$.version").value(2));
     mvc.perform(get(url).with(owner))
         .andExpect(jsonPath("$.type").value("FAILED"))
@@ -285,15 +304,16 @@ class QuestionApiTest extends DatabaseTest {
  {"type":"SQL","usedRefs":[],"sql":"DELETE FROM public.orders","parameters":[],"assumptions":[]}
  """);
     ask()
-        .andExpect(status().is(422))
-        .andExpect(jsonPath("$.requestId").exists())
+        .andExpect(
+            jsonPath("$.detail").value("The generated query failed validation. No query was run."))
+        .andExpect(jsonPath("$.progress.state").value("FAILED"))
         .andExpect(
             content()
                 .string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("DELETE"))));
     doReturn(new ModelGateway.Failure<>(ModelGateway.Reason.TIMEOUT, null))
         .when(gateway)
         .generate(any(), anyString());
-    ask().andExpect(status().isBadGateway());
+    ask().andExpect(jsonPath("$.type").value("FAILED"));
     mvc.perform(get(PATH).with(owner))
         .andExpect(jsonPath("$.items.length()").value(4))
         .andExpect(jsonPath("$.items[0].type").value("FAILED"))
@@ -332,7 +352,10 @@ class QuestionApiTest extends DatabaseTest {
             .andExpect(jsonPath("$.chart").doesNotExist())
             .andExpect(jsonPath("$.rows.length()").value(10000));
         admin.execute("ALTER TABLE workspace_sample DROP COLUMN new_value");
-        ask().andExpect(status().is(422));
+        ask()
+            .andExpect(
+                jsonPath("$.detail")
+                    .value("The generated query failed validation. No query was run."));
       } finally {
         admin.execute("DROP TABLE workspace_sample");
       }
@@ -406,7 +429,7 @@ class QuestionApiTest extends DatabaseTest {
         """
       {"type":"DEFINITION","usedRefs":["d1"]}
       """);
-    ask(question).andExpect(status().isBadGateway());
+    ask(question).andExpect(jsonPath("$.type").value("FAILED"));
     reply(
         """
       {"type":"CLARIFICATION","question":"How do you define net revenue?"}
@@ -527,15 +550,17 @@ class QuestionApiTest extends DatabaseTest {
         """
       {"type":"DEFINITION","usedRefs":["d1"]}
       """);
-    mvc.perform(
-            post(PATH)
-                .with(bob)
-                .with(csrf())
-                .contentType("application/json")
-                .content(
-                    """
+    completed(
+            mvc.perform(
+                post(PATH)
+                    .with(bob)
+                    .with(csrf())
+                    .contentType("application/json")
+                    .content(
+                        """
       {"question":"What does Latest mean?"}
-      """))
+      """)),
+            bob)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.definitions[0].definition").value("Placement time"));
   }
@@ -595,9 +620,193 @@ class QuestionApiTest extends DatabaseTest {
   void retirementRevokesPendingConfirmation() throws Exception {
     String url = offer();
     db.update("UPDATE membership SET active=false WHERE subject='alice'");
-    entities.clear();
+
     decide(url, owner, "ADD").andExpect(status().isUnauthorized());
     assertThat(db.queryForObject("SELECT count(*) FROM glossary_term", Integer.class)).isZero();
+  }
+
+  private String accepted(String text) throws Exception {
+    var response =
+        submit(text)
+            .andExpect(status().isAccepted())
+            .andExpect(jsonPath("$.progress.state").value("QUEUED"))
+            .andReturn()
+            .getResponse();
+    return PATH + "/" + json.readTree(response.getContentAsString()).path("id").asString();
+  }
+
+  private void waitForState(String url, String state) {
+    org.awaitility.Awaitility.await()
+        .atMost(java.time.Duration.ofSeconds(5))
+        .untilAsserted(
+            () ->
+                mvc.perform(get(url).with(owner))
+                    .andExpect(jsonPath("$.progress.state").value(state)));
+  }
+
+  private java.util.concurrent.CountDownLatch delayModel(int count) {
+    var started = new java.util.concurrent.CountDownLatch(count);
+    doAnswer(
+            call -> {
+              var release = new java.util.concurrent.CountDownLatch(1);
+              try (var ignored =
+                  com.meetmehta.insightflow.work.api.Cancellation.onCancel(release::countDown)) {
+                started.countDown();
+                release.await(10, java.util.concurrent.TimeUnit.SECONDS);
+              }
+              ModelGateway.Prompt<?> prompt = call.getArgument(0);
+              return new ModelGateway.Success<>(json.readValue(LATEST, prompt.type()), null);
+            })
+        .when(gateway)
+        .generate(any(), anyString());
+    return started;
+  }
+
+  @Test
+  void streamsOnlyPrivateProgressAndDiscardsLateResults() throws Exception {
+    var started = delayModel(1);
+    String url = accepted("sensitive question");
+    assertThat(started.await(3, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+    String path = url + "/versions/1";
+    var other = login("bob", "bob");
+    mvc.perform(get(path + "/events")).andExpect(status().isUnauthorized());
+    mvc.perform(get(path + "/events").with(other)).andExpect(status().isNotFound());
+    mvc.perform(get(path + "/events").with(login("admin", adminSubject)))
+        .andExpect(status().isForbidden());
+    mvc.perform(post(path + "/cancel").with(other).with(csrf())).andExpect(status().isNotFound());
+    mvc.perform(post(path + "/cancel").with(owner)).andExpect(status().isForbidden());
+    revise(url, owner, "{\"expectedVersion\":1}").andExpect(status().isConflict());
+    var stream =
+        mvc.perform(get(path + "/events").with(owner))
+            .andExpect(request().asyncStarted())
+            .andReturn();
+    mvc.perform(post(path + "/cancel").with(owner).with(csrf())).andExpect(status().isOk());
+    waitForState(url, "CANCELLED");
+    mvc.perform(post(path + "/cancel").with(owner).with(csrf()))
+        .andExpect(jsonPath("$.progress.state").value("CANCELLED"))
+        .andExpect(jsonPath("$.rows").doesNotExist());
+    stream.getAsyncResult(3000);
+    assertThat(stream.getResponse().getContentAsString())
+        .contains("GENERATING")
+        .doesNotContain("sensitive", "orders", "sql");
+    var reconnect = mvc.perform(get(path + "/events").with(owner)).andReturn();
+    reconnect.getAsyncResult(3000);
+    assertThat(reconnect.getResponse().getContentAsString()).contains("CANCELLED");
+    verify(gateway, times(1)).generate(any(), anyString());
+    reply(LATEST);
+    revise(url, owner, "{\"expectedVersion\":1}")
+        .andExpect(jsonPath("$.progress.state").value("COMPLETED"));
+    mvc.perform(post(url + "/versions/2/cancel").with(owner).with(csrf()))
+        .andExpect(jsonPath("$.rows.length()").value(5));
+  }
+
+  @Test
+  void boundsAdmissionRetainsOverloadAndRemovesQueuedWork() throws Exception {
+    var started = delayModel(2);
+    var urls = new ArrayList<String>();
+    for (int i = 0; i < 6; i++) urls.add(accepted("Orders " + i));
+    assertThat(started.await(3, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+    var rejected =
+        submit("Overflow")
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.version").value(1))
+            .andReturn();
+    String id =
+        json.readTree(rejected.getResponse().getContentAsString())
+            .path("conversationId")
+            .asString();
+    mvc.perform(get(PATH + "/" + id).with(owner))
+        .andExpect(jsonPath("$.progress.state").value("FAILED"))
+        .andExpect(jsonPath("$.detail").value("Investigation queue is full. Retry later."));
+    for (String url : urls.reversed()) {
+      mvc.perform(post(url + "/versions/1/cancel").with(owner).with(csrf()))
+          .andExpect(status().isOk());
+      waitForState(url, "CANCELLED");
+    }
+    verify(gateway, times(2)).generate(any(), anyString());
+    reply(LATEST);
+    ask().andExpect(jsonPath("$.rows.length()").value(5));
+  }
+
+  @Test
+  void retirementStopsOutstandingWorkWithoutPublishingEvidence() throws Exception {
+    var started = delayModel(1);
+    String url = accepted("Private orders");
+    assertThat(started.await(3, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+    db.update("UPDATE membership SET active=false WHERE subject='alice'");
+    mvc.perform(get(url).with(owner)).andExpect(status().isUnauthorized());
+    org.awaitility.Awaitility.await()
+        .atMost(java.time.Duration.ofSeconds(4))
+        .untilAsserted(
+            () ->
+                assertThat(
+                        db.queryForObject(
+                            "SELECT count(*) FROM answer_history WHERE run_state='CANCELLED' AND snapshot IS NULL",
+                            Integer.class))
+                    .isOne());
+  }
+
+  @org.springframework.boot.test.web.server.LocalServerPort int port;
+  @Autowired org.springframework.session.SessionRepository<?> sessions;
+
+  private <S extends org.springframework.session.Session> String sessionForOwner(
+      org.springframework.session.SessionRepository<S> repository) {
+    var token =
+        OidcIdToken.withTokenValue("test")
+            .issuer(issuer)
+            .subject("alice")
+            .claim("email", "alice@example.test")
+            .build();
+    var user = access.admit(new DefaultOidcUser(List.of(), token));
+    var auth =
+        new org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken(
+            user, user.getAuthorities(), "keycloak");
+    var session = repository.createSession();
+    session.setAttribute(
+        org.springframework.security.web.context.HttpSessionSecurityContextRepository
+            .SPRING_SECURITY_CONTEXT_KEY,
+        new org.springframework.security.core.context.SecurityContextImpl(auth));
+    repository.save(session);
+    return session.getId();
+  }
+
+  @Test
+  void realStreamClosesOnSessionLossButWorkSurvivesUntilExplicitCancellation() throws Exception {
+    var started = delayModel(1);
+    var url = accepted("private question");
+    assertThat(started.await(3, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+    String session = sessionForOwner(sessions);
+    String cookie =
+        "SESSION="
+            + Base64.getEncoder()
+                .encodeToString(session.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    var request =
+        java.net.http.HttpRequest.newBuilder(
+                java.net.URI.create("http://127.0.0.1:" + port + url + "/versions/1/events"))
+            .timeout(java.time.Duration.ofSeconds(4))
+            .header("Cookie", cookie)
+            .header("Accept", "text/event-stream")
+            .build();
+    try (var client = java.net.http.HttpClient.newHttpClient()) {
+      var response = client.send(request, java.net.http.HttpResponse.BodyHandlers.ofLines());
+      try (var lines = response.body()) {
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Content-Type").orElse(""))
+            .startsWith("text/event-stream");
+        var iterator = lines.iterator();
+        assertThat(iterator.next()).startsWith("id:");
+        assertThat(iterator.next()).contains("GENERATING").doesNotContain("private question");
+        sessions.deleteById(session);
+        var ended =
+            java.util.concurrent.CompletableFuture.runAsync(
+                () -> iterator.forEachRemaining(line -> assertThat(line).isBlank()));
+        ended.get(3, java.util.concurrent.TimeUnit.SECONDS);
+      }
+      mvc.perform(get(url).with(owner)).andExpect(jsonPath("$.progress.state").value("RUNNING"));
+    } finally {
+      mvc.perform(post(url + "/versions/1/cancel").with(owner).with(csrf()));
+      waitForState(url, "CANCELLED");
+    }
   }
 
   @Nested

@@ -4,6 +4,7 @@ import static com.meetmehta.insightflow.validation.api.SqlValidator.Rejection.*;
 
 import com.meetmehta.insightflow.generation.api.Parameter;
 import com.meetmehta.insightflow.validation.api.SqlValidator.Rejection;
+import com.meetmehta.insightflow.work.api.Cancellation;
 import java.sql.*;
 import java.util.List;
 import javax.sql.DataSource;
@@ -18,7 +19,8 @@ final class PostgresDescription {
           settings.execute("SET LOCAL search_path = pg_catalog");
           settings.execute("SET LOCAL statement_timeout = '3s'");
         }
-        try (var statement = connection.prepareStatement(sql)) {
+        try (var statement = connection.prepareStatement(sql);
+            var registration = Cancellation.track(statement)) {
           for (int i = 0; i < parameters.size(); i++) {
             statement.setObject(i + 1, parameters.get(i).value());
           }

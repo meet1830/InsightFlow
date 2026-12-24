@@ -28,6 +28,7 @@ class QuestionService {
   private final QueryExecutor executor;
   private final JdbcTemplate db;
   private final ObjectMapper json;
+  private final Investigations runs;
 
   QuestionService(
       TransactionTemplate transactions,
@@ -37,7 +38,9 @@ class QuestionService {
       SqlValidator validator,
       QueryExecutor executor,
       JdbcTemplate db,
-      ObjectMapper json) {
+      ObjectMapper json,
+      Investigations runs) {
+    this.runs = runs;
     this.transactions = transactions;
     this.access = access;
     this.glossary = glossary;
@@ -60,7 +63,11 @@ class QuestionService {
   }
 
   record Version(
-      int version, int latestVersion, String glossaryDecision, @JsonUnwrapped Result result) {}
+      int version,
+      int latestVersion,
+      String glossaryDecision,
+      Investigations.Progress progress,
+      @JsonUnwrapped Result result) {}
 
   private record Attempt(UUID id, int version, String question) {}
 
@@ -118,6 +125,7 @@ class QuestionService {
   }
 
   Version submit(UUID id, int expected, String question) {
+    long start = System.nanoTime();
     UUID owner = access.requireAnalyst();
     if (question != null && question.isBlank())
       throw new Failure(HttpStatus.BAD_REQUEST, "Enter a question.");
@@ -129,27 +137,25 @@ class QuestionService {
       throw new Failure(
           HttpStatus.SERVICE_UNAVAILABLE, "Could not save the question. No analysis was started.");
     }
-    Result result;
-    try {
-      result = calculate(attempt.id(), attempt.question());
-    } catch (Failure error) {
-      finish(owner, attempt, Kind.FAILED, null, error.getMessage());
-      error.conversationId = attempt.id();
-      error.version = attempt.version();
-      throw error;
-    } catch (RuntimeException error) {
-      if (error instanceof AccessDeniedException) throw error;
-      var failure =
-          new Failure(HttpStatus.INTERNAL_SERVER_ERROR, "Analysis could not be completed.");
-      finish(owner, attempt, Kind.FAILED, null, failure.getMessage());
-      failure.conversationId = attempt.id();
-      failure.version = attempt.version();
-      throw failure;
-    }
-    if (result instanceof Answer answer)
-      finish(owner, attempt, answer.type(), json.writeValueAsString(answer), null);
-    else finish(owner, attempt, Kind.CLARIFICATION, null, ((Notice) result).clarification());
-    return new Version(attempt.version(), attempt.version(), null, result);
+    runs.submit(
+        owner,
+        new Investigations.Key(attempt.id(), attempt.version()),
+        start,
+        job -> {
+          job.stage("GENERATING");
+          Result result = calculate(attempt.id(), attempt.question(), job);
+          if (result instanceof Answer answer)
+            finish(owner, attempt, answer.type(), json.writeValueAsString(answer), null, job);
+          else
+            finish(
+                owner, attempt, Kind.CLARIFICATION, null, ((Notice) result).clarification(), job);
+        });
+    return new Version(
+        attempt.version(),
+        attempt.version(),
+        null,
+        new Investigations.Progress("QUEUED", null, 0),
+        new Notice(attempt.id(), attempt.question(), Kind.UNCONFIRMED, null, null));
   }
 
   private Attempt begin(UUID owner, UUID id, int expected, String question) {
@@ -162,12 +168,16 @@ class QuestionService {
           db
               .query(
                   """
-          SELECT c.id, h.version, h.question FROM conversation c JOIN answer_history h
+          SELECT c.id, h.version, h.question,h.run_state FROM conversation c JOIN answer_history h
           ON h.conversation_id=c.id AND h.version=c.latest_version
           WHERE c.id=? AND c.owner_id=?
           """,
-                  (rs, n) ->
-                      new Attempt(rs.getObject(1, UUID.class), rs.getInt(2), rs.getString(3)),
+                  (rs, n) -> {
+                    if (Investigations.active(rs.getString(4)))
+                      throw new Failure(
+                          HttpStatus.CONFLICT, "Wait for this investigation or cancel it first.");
+                    return new Attempt(rs.getObject(1, UUID.class), rs.getInt(2), rs.getString(3));
+                  },
                   id,
                   owner)
               .stream()
@@ -186,8 +196,8 @@ class QuestionService {
     var attempt = new Attempt(id, expected + 1, question.strip());
     db.update(
         """
-        INSERT INTO answer_history (owner_id,answer_id,conversation_id,version,question,answer_type)
-        VALUES (?,?,?,?,?,'UNCONFIRMED')
+        INSERT INTO answer_history (owner_id,answer_id,conversation_id,version,question,answer_type,run_state)
+        VALUES (?,?,?,?,?,'UNCONFIRMED','QUEUED')
         """,
         owner,
         expected == 0 ? id : UUID.randomUUID(),
@@ -236,7 +246,7 @@ class QuestionService {
                     id,
                     expected);
             if (changed != 1) throw new Failure(HttpStatus.CONFLICT, "Reopen the conversation.");
-            return new Version(expected, expected, decision.name(), answer);
+            return new Version(expected, expected, decision.name(), current.progress(), answer);
           });
     } catch (GlossaryWriter.Changed conflict) {
       throw new Failure(
@@ -245,7 +255,7 @@ class QuestionService {
     }
   }
 
-  private Result calculate(UUID id, String question) {
+  private Result calculate(UUID id, String question, Investigations.Job job) {
     var generated = generator.generate(question.strip());
     if (generated instanceof SqlGenerator.Clarification followUp) {
       return new Notice(id, question, Kind.CLARIFICATION, followUp.question(), null);
@@ -272,6 +282,7 @@ class QuestionService {
       throw new Failure(HttpStatus.BAD_GATEWAY, "The model could not generate a query. Try again.");
     if (!(generated instanceof SqlGenerator.Candidate candidate))
       throw new Failure(HttpStatus.SERVICE_UNAVAILABLE, "The analytics schema is unavailable.");
+    job.stage("VALIDATING");
     var validation = validator.validate(candidate);
     if (validation == SqlValidator.Rejection.SCHEMA_UNAVAILABLE)
       throw new Failure(HttpStatus.SERVICE_UNAVAILABLE, "The analytics schema is unavailable.");
@@ -279,6 +290,7 @@ class QuestionService {
       throw new Failure(
           HttpStatus.UNPROCESSABLE_CONTENT,
           "The generated query failed validation. No query was run.");
+    job.stage("EXECUTING");
     var result = executor.execute(query);
     if (result == QueryExecutor.Failure.TIMEOUT)
       throw new Failure(
@@ -313,14 +325,21 @@ class QuestionService {
         ChartAnalyzer.analyze(table.columns(), rows, table.truncated()));
   }
 
-  private void finish(UUID owner, Attempt attempt, Kind kind, String snapshot, String message) {
+  private void finish(
+      UUID owner,
+      Attempt attempt,
+      Kind kind,
+      String snapshot,
+      String message,
+      Investigations.Job job) {
+    job.stage("SAVING");
     if (!owner.equals(access.requireAnalyst())) throw new AccessDeniedException("Access expired");
     // Late completions can only finish their own version. Retirement wins if it locks first.
     int saved =
         db.update(
             """
-        UPDATE answer_history SET answer_type=?,snapshot=CAST(? AS json),message=?
-        WHERE conversation_id=? AND version=? AND answer_type='UNCONFIRMED'
+        UPDATE answer_history SET run_state='COMPLETED',stage=NULL,revision=revision+1,answer_type=?,snapshot=CAST(? AS json),message=?
+        WHERE conversation_id=? AND version=? AND run_state='RUNNING'
         AND owner_id=(SELECT id FROM membership WHERE id=? AND active AND analyst FOR UPDATE)
         """,
             kind.name(),
@@ -336,7 +355,7 @@ class QuestionService {
     return new Failure(HttpStatus.NOT_FOUND, "Resource not found.");
   }
 
-  record Summary(UUID id, String question, Kind type, Instant savedAt) {}
+  record Summary(UUID id, String question, Kind type, String state, Instant savedAt) {}
 
   private record Entry(Summary summary, UUID cursor) {}
 
@@ -350,7 +369,7 @@ class QuestionService {
     var items =
         db.query(
             """
-        SELECT h.answer_id, h.conversation_id, h.question, h.answer_type, h.saved_at
+        SELECT h.answer_id, h.conversation_id, h.question, h.answer_type,h.run_state, h.saved_at
         FROM answer_history h JOIN conversation c ON c.id=h.conversation_id AND c.latest_version=h.version
         WHERE h.owner_id = ? AND position_id < CASE WHEN CAST(? AS uuid) IS NULL
             THEN ?
@@ -365,6 +384,7 @@ class QuestionService {
                       rs.getObject("conversation_id", UUID.class),
                       rs.getString("question"),
                       Kind.valueOf(rs.getString("answer_type")),
+                      rs.getString("run_state"),
                       time == null ? null : time.toInstant()),
                   rs.getObject("answer_id", UUID.class));
             },
@@ -384,7 +404,7 @@ class QuestionService {
     return db
         .query(
             """
-          SELECT h.version,c.latest_version,h.question,h.answer_type,h.message,h.snapshot,h.glossary_decision
+          SELECT h.version,c.latest_version,h.question,h.answer_type,h.message,h.snapshot,h.glossary_decision,h.run_state,h.stage,h.revision
           FROM conversation c JOIN answer_history h ON h.conversation_id=c.id
           WHERE c.owner_id=? AND c.id=? AND h.version=coalesce(?,c.latest_version)
           """,
@@ -404,6 +424,10 @@ class QuestionService {
                   rs.getInt("version"),
                   rs.getInt("latest_version"),
                   rs.getString("glossary_decision"),
+                  rs.getString("run_state") == null
+                      ? null
+                      : new Investigations.Progress(
+                          rs.getString("run_state"), rs.getString("stage"), rs.getLong("revision")),
                   result);
             },
             owner,

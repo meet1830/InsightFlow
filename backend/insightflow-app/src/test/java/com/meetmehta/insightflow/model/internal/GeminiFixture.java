@@ -18,6 +18,9 @@ public abstract class GeminiFixture {
   protected GeminiGateway gateway;
   protected volatile int status = 200;
   protected volatile boolean delayed;
+  protected volatile boolean streamWhitespace;
+  protected final java.util.concurrent.CountDownLatch disconnected =
+      new java.util.concurrent.CountDownLatch(1);
   protected volatile String body;
   protected volatile String request;
   private final java.util.concurrent.ExecutorService workers =
@@ -37,6 +40,21 @@ public abstract class GeminiFixture {
             request =
                 exchange.getRequestURI().getPath()
                     + new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            if (streamWhitespace) {
+              exchange.sendResponseHeaders(200, 0);
+              try {
+                while (streamWhitespace) {
+                  exchange.getResponseBody().write(' ');
+                  exchange.getResponseBody().flush();
+                  Thread.sleep(20);
+                }
+              } catch (java.io.IOException closed) {
+                disconnected.countDown();
+              } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+              }
+              return;
+            }
             if (delayed) {
               try {
                 Thread.sleep(5000);

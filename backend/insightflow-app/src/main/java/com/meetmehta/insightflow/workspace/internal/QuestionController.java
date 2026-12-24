@@ -10,12 +10,17 @@ import tools.jackson.databind.JsonNode;
 @RequestMapping("/api/v1/questions")
 class QuestionController {
   private final QuestionService service;
+  private final Investigations runs;
+  private final ProgressStream streams;
 
-  QuestionController(QuestionService service) {
+  QuestionController(QuestionService service, Investigations runs, ProgressStream streams) {
+    this.runs = runs;
+    this.streams = streams;
     this.service = service;
   }
 
   @PostMapping
+  @ResponseStatus(HttpStatus.ACCEPTED)
   QuestionService.Version ask(@RequestBody JsonNode body) {
     if (body.size() != 1 || !body.path("question").isString())
       throw new QuestionService.Failure(HttpStatus.BAD_REQUEST, "Supply only a text question.");
@@ -23,6 +28,7 @@ class QuestionController {
   }
 
   @PostMapping("/{id}/versions")
+  @ResponseStatus(HttpStatus.ACCEPTED)
   QuestionService.Version submit(@PathVariable UUID id, @RequestBody JsonNode body) {
     var version = body.path("expectedVersion");
     boolean edit = body.has("question");
@@ -47,6 +53,22 @@ class QuestionController {
     }
     throw new QuestionService.Failure(
         HttpStatus.BAD_REQUEST, "Supply the current version and a glossary decision.");
+  }
+
+  @PostMapping("/{id}/versions/{version}/cancel")
+  QuestionService.Version cancel(@PathVariable UUID id, @PathVariable int version) {
+    runs.cancel(new Investigations.Key(id, version));
+    return service.read(id, version);
+  }
+
+  @GetMapping("/{id}/versions/{version}/events")
+  org.springframework.web.servlet.mvc.method.annotation.SseEmitter events(
+      @PathVariable UUID id,
+      @PathVariable int version,
+      jakarta.servlet.http.HttpSession session,
+      jakarta.servlet.http.HttpServletResponse response) {
+    response.setHeader("X-Accel-Buffering", "no");
+    return streams.open(new Investigations.Key(id, version), session.getId());
   }
 
   @GetMapping

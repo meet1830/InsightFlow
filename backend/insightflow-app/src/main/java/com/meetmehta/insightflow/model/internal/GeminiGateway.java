@@ -2,12 +2,17 @@ package com.meetmehta.insightflow.model.internal;
 
 import com.google.genai.Client;
 import com.google.genai.errors.ApiException;
+import com.google.genai.types.ClientOptions;
 import com.google.genai.types.HttpOptions;
 import com.google.genai.types.HttpRetryOptions;
 import com.meetmehta.insightflow.model.api.ModelGateway;
+import com.meetmehta.insightflow.work.api.Cancellation;
 import jakarta.validation.Validator;
 import java.io.InterruptedIOException;
 import java.time.Duration;
+import okhttp3.Call;
+import okhttp3.EventListener;
+import okhttp3.OkHttpClient;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -67,6 +72,8 @@ final class GeminiGateway implements ModelGateway, AutoCloseable {
     client =
         Client.builder()
             .apiKey(key)
+            .clientOptions(
+                ClientOptions.builder().customHttpClient(transport(settings.timeout())).build())
             .httpOptions(
                 http.timeout(Math.toIntExact(settings.timeout().toMillis()))
                     .retryOptions(HttpRetryOptions.builder().attempts(1))
@@ -82,6 +89,41 @@ final class GeminiGateway implements ModelGateway, AutoCloseable {
                     .responseMimeType("application/json")
                     .build())
             .build();
+  }
+
+  // The SDK skips its HTTP timeout defaults when given a custom client.
+  private static OkHttpClient transport(Duration timeout) {
+    return new OkHttpClient.Builder()
+        .callTimeout(timeout)
+        .readTimeout(timeout)
+        .connectTimeout(timeout)
+        .writeTimeout(timeout)
+        .retryOnConnectionFailure(false)
+        .eventListenerFactory(
+            call ->
+                new EventListener() {
+                  private Cancellation.Registration registration;
+
+                  @Override
+                  public void callStart(Call request) {
+                    try {
+                      registration = Cancellation.onCancel(request::cancel);
+                    } catch (java.util.concurrent.CancellationException stopped) {
+                      request.cancel();
+                    }
+                  }
+
+                  @Override
+                  public void callEnd(Call request) {
+                    if (registration != null) registration.close();
+                  }
+
+                  @Override
+                  public void callFailed(Call request, java.io.IOException failure) {
+                    if (registration != null) registration.close();
+                  }
+                })
+        .build();
   }
 
   @Override

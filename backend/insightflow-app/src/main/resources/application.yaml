@@ -3,6 +3,8 @@ spring:
     name: InsightFlow
   session:
     timeout: 30m
+    # Commit on the initial request. SSE completion must not save a session revoked mid-stream.
+    servlet.filter-dispatcher-types: request,error
     data.redis.namespace: insightflow:session
   data.redis:
     repositories.enabled: false

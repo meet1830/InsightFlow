@@ -2,6 +2,7 @@ package com.meetmehta.insightflow.analytics.internal;
 
 import com.meetmehta.insightflow.analytics.api.SchemaDiscovery;
 import com.meetmehta.insightflow.identity.api.Access;
+import com.meetmehta.insightflow.work.api.Cancellation;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataAccessException;
@@ -91,9 +92,22 @@ class PostgresSchemaDiscovery implements SchemaDiscovery {
     }
   }
 
+  private void readCatalog(String sql, RowCallbackHandler handler) {
+    jdbc.execute(
+        (StatementCallback<Void>)
+            statement -> {
+              statement.setQueryTimeout(30);
+              try (var registration = Cancellation.track(statement);
+                  var rows = statement.executeQuery(sql)) {
+                while (rows.next()) handler.processRow(rows);
+              }
+              return null;
+            });
+  }
+
   private List<Table> readTables() {
     var tables = new LinkedHashMap<Long, TableBuilder>();
-    jdbc.query(
+    readCatalog(
         COLUMNS,
         (RowCallbackHandler)
             row -> {
@@ -119,7 +133,7 @@ class PostgresSchemaDiscovery implements SchemaDiscovery {
                             allowedValues(row)));
               }
             });
-    jdbc.query(
+    readCatalog(
         KEYS,
         (RowCallbackHandler)
             row -> {

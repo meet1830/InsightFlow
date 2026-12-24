@@ -14,14 +14,27 @@ import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.*;
-import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 // Explicit -Dtest=AnalyticalLiveIT only. Uses the synthetic Testcontainers database.
 @TestPropertySource(properties = "model.enabled=true")
 @EnabledIfEnvironmentVariable(named = "GEMINI_API_KEY", matches = ".+")
-@Transactional
 class AnalyticalLiveIT extends DatabaseTest {
+  @org.junit.jupiter.api.AfterEach
+  void resetFixtures() {
+    db.update("DELETE FROM answer_history");
+    db.update("DELETE FROM conversation");
+    db.update("DELETE FROM glossary_term");
+    db.update("DELETE FROM membership WHERE bootstrap IS NULL");
+  }
+
+  private ResultActions completed(
+      ResultActions submission,
+      org.springframework.test.web.servlet.request.RequestPostProcessor user)
+      throws Exception {
+    return InvestigationResult.await(mvc, json, submission, user);
+  }
+
   @Autowired TeamAccess access;
   @Autowired MockMvc mvc;
   @Autowired JdbcTemplate db;
@@ -38,12 +51,14 @@ class AnalyticalLiveIT extends DatabaseTest {
             .claim("email", "alice@example.test")
             .build();
     var owner = oidcLogin().oidcUser(access.admit(new DefaultOidcUser(List.of(), token)));
-    return mvc.perform(
-            post("/api/v1/questions")
-                .with(owner)
-                .with(csrf())
-                .contentType("application/json")
-                .content(json.writeValueAsString(Map.of("question", question))))
+    return completed(
+            mvc.perform(
+                post("/api/v1/questions")
+                    .with(owner)
+                    .with(csrf())
+                    .contentType("application/json")
+                    .content(json.writeValueAsString(Map.of("question", question)))),
+            owner)
         .andExpect(status().isOk());
   }
 

@@ -213,6 +213,34 @@ class QueryExecutorTest extends DatabaseTest {
   }
 
   @Test
+  void cancellationReleasesBlockedReaderBeforeLockIsReleased() throws Exception {
+    var query = validate("SELECT id FROM public.execution_sample LIMIT ?", 1);
+    owner.setAutoCommit(false);
+    admin.execute("LOCK TABLE execution_sample IN ACCESS EXCLUSIVE MODE");
+    var token = new com.meetmehta.insightflow.work.api.Cancellation();
+    var result = new java.util.concurrent.CompletableFuture<Outcome>();
+    try {
+      Thread.startVirtualThread(() -> token.run(() -> result.complete(executor.execute(query))));
+      org.awaitility.Awaitility.await()
+          .atMost(Duration.ofSeconds(3))
+          .until(
+              () -> {
+                try (var rows =
+                    admin.executeQuery(
+                        "SELECT 1 FROM pg_locks WHERE relation='execution_sample'::regclass AND NOT granted")) {
+                  return rows.next();
+                }
+              });
+      token.cancel();
+      assertThat(result.get(2, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(TIMEOUT);
+      assertThat(pool.getHikariPoolMXBean().getActiveConnections()).isZero();
+    } finally {
+      owner.rollback();
+    }
+    assertThat(executor.execute(query)).isInstanceOf(Table.class);
+  }
+
+  @Test
   void lockTimeoutReleasesReaderForNextQuery() throws SQLException {
 
     var query = validate("SELECT id FROM public.execution_sample LIMIT ?", 1);

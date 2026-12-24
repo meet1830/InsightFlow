@@ -2,6 +2,7 @@ package com.meetmehta.insightflow.execution.api;
 
 import com.meetmehta.insightflow.identity.api.Access;
 import com.meetmehta.insightflow.validation.api.SqlValidator.ValidatedQuery;
+import com.meetmehta.insightflow.work.api.Cancellation;
 import java.sql.*;
 import java.time.*;
 import java.util.*;
@@ -87,7 +88,8 @@ public final class QueryExecutor {
         statement.setObject(i + 1, query.parameters().get(i).value());
       }
       statement.setMaxRows(ROW_LIMIT + 1);
-      try (var result = statement.executeQuery()) {
+      try (var registration = Cancellation.track(statement);
+          var result = statement.executeQuery()) {
         var metadata = result.getMetaData();
         var columns = new ArrayList<Column>();
         var types = new ArrayList<Class<?>>();
