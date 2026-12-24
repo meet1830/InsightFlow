@@ -6,14 +6,14 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 
 | Item | Status |
 | --- | --- |
-| Milestone | M2 · Explain and remember |
-| Completed | M1 · Ask and verify (F001–F010, including F003.1) |
-| Next feature | F016 Charts and evidence · Backlog |
+| Milestone | M3 · Investigate and revise |
+| Completed | M1 · Ask and verify (F001–F010, including F003.1) and M2 · Explain and remember (F011–F016) |
+| Next feature | F017 Investigation lifecycle · Backlog |
 | Pending decisions | None |
 | Pending manual testing | None |
 | Blockers | None known |
 
-**Next action.** The developer will push and merge F015. After the merge, discuss F016 Charts and evidence when requested.
+**Next action.** The developer will push and merge F016. After the merge, discuss F017 Investigation lifecycle when requested.
 
 **Retention follow-up.** F011 still physically deletes glossary terms. Plan logical removal separately to meet the database retention decision. Keep removed terms out of search and model retrieval.
 
@@ -25,7 +25,6 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 
 | Milestone | Features |
 | --- | --- |
-| [M2 Explain and remember](ROADMAP.md#m2--explain-and-remember) | F016 |
 | [M3 Investigate and revise](ROADMAP.md#m3--investigate-and-revise) | F017, F018, F019, F020, F021, F022 |
 | [M4 Deliver and verify](ROADMAP.md#m4--deliver-and-verify) | F023, F024, F025, F026 |
 
@@ -52,6 +51,7 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 - [F013 Private history](features/F013-private-history.md) — Accepted on 2026-12-22. Owner-only conversations preserve every submitted version across retries, edits, failures and account removal.
 - [F014 Clarification and learning in chat](features/F014-clarification-and-learning-in-chat.md) — Accepted on 2026-12-22. Visible assumptions, clarification points and confirmed shared glossary changes.
 - [F015 Analytical correctness](features/F015-analytical-correctness.md) — Accepted on 2026-12-24 after manual retesting. Declared column choices, named bindings and regression checks for revenue, ratios and rankings.
+- [F016 Charts and evidence](features/F016-charts-and-evidence.md) — Accepted on 2026-12-24. Deterministic bar and line charts alongside the original results table. Completes M2.
 
 ## Tracker maintenance
 

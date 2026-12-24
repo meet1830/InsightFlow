@@ -87,7 +87,8 @@ class QuestionService {
       List<List<String>> rows,
       Boolean truncated,
       List<String> clarificationPoints,
-      GlossaryWriter.Proposal proposal)
+      GlossaryWriter.Proposal proposal,
+      ChartAnalyzer.Chart chart)
       implements Result {
     Answer {
       // F010 snapshots predate glossary retrieval.
@@ -262,6 +263,7 @@ class QuestionService {
           null,
           null,
           null,
+          null,
           null);
     if (generated == SqlGenerator.InputFailure.GLOSSARY_UNAVAILABLE)
       throw new Failure(
@@ -307,7 +309,8 @@ class QuestionService {
         rows,
         table.truncated(),
         candidate.clarificationPoints(),
-        candidate.proposal());
+        candidate.proposal(),
+        ChartAnalyzer.analyze(table.columns(), rows, table.truncated()));
   }
 
   private void finish(UUID owner, Attempt attempt, Kind kind, String snapshot, String message) {

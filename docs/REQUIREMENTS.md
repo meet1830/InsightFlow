@@ -49,6 +49,8 @@ Start with one Indian e-commerce company, one relational analytics source and on
 - Enforce read-only access in the database and application. Reject writes, unsupported statements and unsafe operations. Apply a **30-second timeout and 10,000 returned rows per query**. Mark truncated results and never present a partial calculation as complete.
 - Show a table for arbitrary result columns and a chart when helpful. Keep empty results distinct from zero. Let the analyst inspect SQL, dates, units, filters and calculations.
 
+[F016](features/F016-charts-and-evidence.md) keeps the results table visible for every table answer. Select single-series bars and regular time-series lines deterministically from the executed output. Offer a switch when both apply. Preserve chart metadata with the private answer and fall back to the table when a chart is unsuitable.
+
 [F015](features/F015-analytical-correctness.md) keeps analytical self-checks in the generation call. Check join multiplicity, grouping, eligibility, denominators, ranking and local date boundaries against the question and relevant definitions. Resolve named model parameters to ordered typed JDBC bindings before validation. Compare answers with independent calculations on fixed data in tests. Live model accuracy requires separate evaluation.
 
 [F008](features/F008-sql-validation.md) uses JSqlParser, broad analytical reads and an allowlist of safe functions. Inspect every nested query and check source tables against fresh discovery. Use PostgreSQL Parse/Describe on the restricted reader for column, alias and type checks without executing generated SQL.
