@@ -74,7 +74,8 @@ class QuestionService {
     UNCONFIRMED
   }
 
-  record Investigation(String stop, String clarification, List<Answer> following) {}
+  record Investigation(
+      String stop, String clarification, List<Answer> following, Findings findings) {}
 
   @JsonInclude(JsonInclude.Include.NON_NULL)
   record Answer(
@@ -100,7 +101,7 @@ class QuestionService {
       if (definitions == null) definitions = List.of();
     }
 
-    Answer conclude(String stop, String clarification, List<Answer> following) {
+    Answer conclude(String stop, String clarification, List<Answer> following, Findings findings) {
       return new Answer(
           id,
           question,
@@ -116,7 +117,7 @@ class QuestionService {
           proposal,
           chart,
           check,
-          new Investigation(stop, clarification, List.copyOf(following)));
+          new Investigation(stop, clarification, List.copyOf(following), findings));
     }
 
     @Override

@@ -92,11 +92,13 @@ class QuestionApiTest extends DatabaseTest {
         .generate(any(), anyString());
   }
 
-  private static String check(String sql, int dependency) {
+  private String check(String sql, int dependency) {
     return """
-    {"type":"CHECK","purpose":"Compare measures","inScope":true,%s"usedRefs":[],"sql":"%s","parameters":[],"assumptions":[]}
+    {"type":"CHECK","purpose":"Compare measures","inScope":true,%s"usedRefs":[],"sql":%s,"parameters":[],"assumptions":[]}
     """
-        .formatted(dependency == 0 ? "" : "\"dependsOn\":" + dependency + ",", sql);
+        .formatted(
+            dependency == 0 ? "" : "\"dependsOn\":" + dependency + ",",
+            json.writeValueAsString(sql));
   }
 
   private static final String COUNT = "SELECT count(*) AS volume FROM public.orders";
@@ -140,7 +142,11 @@ class QuestionApiTest extends DatabaseTest {
                                 : check(
                                     "SELECT avg(amount) AS value_per_order FROM public.adaptive_sales",
                                     1);
-                        default -> "{\"type\":\"INSUFFICIENT\"}";
+                        default ->
+                            """
+                            {"type":"INSUFFICIENT","gap":"ATTRIBUTION","hypothesis":"ACQUISITION",
+                             "findings":[{"check":1,"row":1,"column":2},{"check":2,"row":1,"column":1}]}
+                            """;
                       };
                   return new ModelGateway.Success<>(json.readValue(response, prompt.type()), null);
                 })
@@ -158,6 +164,16 @@ class QuestionApiTest extends DatabaseTest {
               ask("Investigate sales versus 100 orders averaging 100. Should marketing increase?")
                   .andExpect(jsonPath("$.rows[0][1]").value("8000"))
                   .andExpect(jsonPath("$.investigation.stop").value("INSUFFICIENT"))
+                  .andExpect(
+                      jsonPath("$.investigation.findings.measured[0].current.value").value("8000"))
+                  .andExpect(
+                      jsonPath("$.investigation.findings.measured[1].label")
+                          .value(orders == 80 ? "orders" : "value_per_order"))
+                  .andExpect(
+                      jsonPath("$.investigation.findings.limitations[0]")
+                          .value(
+                              org.hamcrest.Matchers.containsString(
+                                  "Marketing attribution is missing")))
                   .andExpect(jsonPath("$.investigation.following[0].check.dependsOn").value(1))
                   .andExpect(
                       jsonPath("$.investigation.following[0].columns[0].label")
@@ -213,10 +229,160 @@ class QuestionApiTest extends DatabaseTest {
   }
 
   @Test
+  void rejectsOmittedAndFabricatedReferencesWithoutLosingEvidence() throws Exception {
+    sequence(
+        check("SELECT placed_at FROM public.orders", 0),
+        check(COUNT, 1),
+        """
+      {"type":"FINISH","hypothesis":"Marketing caused 75%","findings":[
+        {"check":1,"row":1,"column":1},{"check":9,"row":1,"column":1},
+        {"check":2,"row":0,"column":2},{"check":2,"row":1,"column":1}]}
+      """);
+    ask()
+        .andExpect(jsonPath("$.investigation.findings.measured.length()").value(1))
+        .andExpect(jsonPath("$.investigation.findings.measured[0].current.check").value(2))
+        .andExpect(jsonPath("$.investigation.findings.hypothesis").doesNotExist())
+        .andExpect(jsonPath("$.investigation.findings.limitations[0]").isString());
+  }
+
+  @Test
+  void retainsSuccessfulTableAfterFailedFollowUpRepair() throws Exception {
+    sequence(
+        check(COUNT, 0),
+        check("SELECT missing_field FROM public.orders", 1),
+        check("SELECT another_missing FROM public.orders", 1));
+    ask()
+        .andExpect(jsonPath("$.investigation.stop").value("VALIDATION_FAILED"))
+        .andExpect(jsonPath("$.rows[0][0]").isString())
+        .andExpect(jsonPath("$.investigation.following").isEmpty());
+    verify(gateway, times(3)).generate(any(), anyString());
+  }
+
+  @Test
+  void keepsOnlyCompletedChecksWhenRepairedExecutionStillDividesByZero() throws Exception {
+    sequence(
+        check(COUNT, 0),
+        check("SELECT 1 / 0 AS ratio FROM public.orders", 1),
+        check("SELECT 2 / 0 AS ratio FROM public.orders", 1));
+    ask()
+        .andExpect(jsonPath("$.investigation.stop").value("EXECUTION_FAILED"))
+        .andExpect(
+            jsonPath("$.investigation.findings.limitations[0]")
+                .value("Unverified check objective — Compare measures"))
+        .andExpect(jsonPath("$.rows[0][0]").isString())
+        .andExpect(jsonPath("$.investigation.following").isEmpty());
+    verify(gateway, times(3)).generate(any(), anyString());
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(
+      strings = {
+        "JOIN public.payments p ON o.id=p.id",
+        "JOIN public.payments p ON o.id=p.order_id LEFT JOIN public.order_items i ON i.order_id=o.id LEFT JOIN public.\"returns\" r ON i.id=r.item_id",
+        "LEFT JOIN public.payments p ON o.id=p.id AND p.id IS NOT NULL LEFT JOIN public.order_items i ON i.order_id=o.id LEFT JOIN public.\"returns\" r ON i.id=r.item_id"
+      })
+  void repairsWrongKeysAndIndependentDetailsBeforeReportingPaymentTotals(String joins)
+      throws Exception {
+    var prefix = "SELECT sum(p.amount) AS total FROM public.orders o ";
+    sequence(
+        check(prefix + joins, 0),
+        check(
+                prefix
+                    + "JOIN public.payments p ON o.id=p.order_id JOIN public.regions reg ON o.region_id=reg.id WHERE o.id=? AND p.status=?",
+                0)
+            .replace(
+                "\"parameters\":[]",
+                "\"parameters\":[{\"type\":\"INTEGER\",\"value\":12},{\"type\":\"TEXT\",\"value\":\"captured\"}]"),
+        """
+       {"type":"FINISH","usedRefs":[],"assumptions":[],"inScope":true,"findings":[{"check":1,"row":1,"column":1}]}
+       """);
+    ask("Check captured payments for order 12")
+        .andExpect(jsonPath("$.investigation.stop").value("FINISH"))
+        .andExpect(jsonPath("$.investigation.findings.measured[0].current.value").value("481.00"));
+    verify(gateway, times(3)).generate(any(), anyString());
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+  void reportsVerifiedMonthlyTotalsWithSeparateRefundCheck(boolean asksForAttribution)
+      throws Exception {
+    String outcome = asksForAttribution ? "INSUFFICIENT" : "FINISH";
+    String question =
+        asksForAttribution
+            ? "Investigate why captured payments fell for completed Maharashtra orders in November 2026 versus November 2025, using Asia/Kolkata order dates. First check captures and distinct orders per month. If order counts held steady, investigate settled refunds. Can marketing spend explain the change?"
+            : "Compare November payments, orders and refunds";
+    var monthly =
+        """
+      SELECT date_trunc('month',timezone('Asia/Kolkata',o.placed_at)) AS month,
+      count(DISTINCT o.id) AS orders,sum(p.amount) AS captures
+      FROM public.orders o JOIN public.regions reg ON o.region_id=reg.id
+      JOIN public.payments p ON o.id=p.order_id
+      WHERE reg.state=? AND o.status=? AND p.status=?
+      AND ((o.placed_at>=? AND o.placed_at<?) OR (o.placed_at>=? AND o.placed_at<?))
+      GROUP BY 1 ORDER BY 1
+      """
+            .replace('\n', ' ');
+    var refunds =
+        """
+      SELECT sum(r.refund) AS refunds FROM public.orders o JOIN public.regions reg ON o.region_id=reg.id
+      JOIN public.order_items i ON i.order_id=o.id JOIN public."returns" r ON r.item_id=i.id
+      WHERE reg.state=? AND o.status=? AND r.status=? AND o.placed_at>=? AND o.placed_at<?
+      """
+            .replace('\n', ' ');
+    sequence(
+        monthlyCheck(monthly, 0)
+            .replace(
+                "\"type\":\"CHECK\"",
+                "\"type\":\"CHECK\",\"hypothesis\":\"sentinel unverified claim\""),
+        monthlyCheck(refunds, 1).replace(",\"assumptions\":[]", "").replace("\"usedRefs\":[],", ""),
+        """
+      {"type":"%s","usedRefs":[],"assumptions":[],"inScope":true,"gap":"%s","hypothesis":"",
+      "findings":[{"check":1,"row":2,"column":3,"earlierRow":1},
+                  {"check":1,"row":2,"column":2,"earlierRow":1},{"check":2,"row":1,"column":1}]}
+      """
+            .formatted(outcome, asksForAttribution ? "ATTRIBUTION" : ""));
+    var result =
+        ask(question)
+            .andExpect(jsonPath("$.investigation.stop").value(outcome))
+            .andExpect(
+                content()
+                    .string(
+                        org.hamcrest.Matchers.not(
+                            org.hamcrest.Matchers.containsString("sentinel unverified claim"))))
+            .andExpect(
+                jsonPath("$.investigation.findings.measured[0].earlier.value").value("550.00"))
+            .andExpect(
+                jsonPath("$.investigation.findings.measured[0].current.value").value("481.00"))
+            .andExpect(jsonPath("$.investigation.findings.measured[0].direction").value("fell"))
+            .andExpect(
+                jsonPath("$.investigation.findings.measured[1].direction").value("held steady"))
+            .andExpect(
+                jsonPath("$.investigation.findings.measured[2].current.value").value("240.50"));
+    if (asksForAttribution)
+      result.andExpect(
+          jsonPath("$.investigation.findings.limitations[0]")
+              .value(org.hamcrest.Matchers.containsString("Marketing attribution is missing")));
+  }
+
+  private String monthlyCheck(String query, int dependency) {
+    var bindings = new ArrayList<Map<String, String>>();
+    for (String value :
+        List.of("Maharashtra", "completed", dependency == 0 ? "captured" : "settled"))
+      bindings.add(Map.of("type", "TEXT", "value", value));
+    for (int year = dependency == 0 ? 2025 : 2026; year <= 2026; year++)
+      for (int month : List.of(11, 12))
+        bindings.add(Map.of("type", "TIMESTAMP", "value", year + "-" + month + "-01T00:00+05:30"));
+    return check(query, dependency)
+        .replace("\"parameters\":[]", "\"parameters\":" + json.writeValueAsString(bindings));
+  }
+
+  @Test
   void neverRepairsASecondFailedStep() throws Exception {
     String invalid = "SELECT missing_field FROM public.orders";
     sequence(check(invalid, 0), check(COUNT, 0), check(invalid + " AS o", 1));
-    ask().andExpect(jsonPath("$.progress.state").value("FAILED"));
+    ask()
+        .andExpect(jsonPath("$.investigation.stop").value("VALIDATION_FAILED"))
+        .andExpect(jsonPath("$.rows[0][0]").isString());
     verify(gateway, times(3)).generate(any(), anyString());
   }
 
@@ -871,7 +1037,7 @@ class QuestionApiTest extends DatabaseTest {
     doAnswer(
             call -> {
               ModelGateway.Prompt<?> prompt = call.getArgument(0);
-              if (stage.equals("REVIEWING_1") && prompt.version().equals("sql-generation-v10"))
+              if (stage.equals("REVIEWING_1") && prompt.version().equals("sql-generation-v12"))
                 return new ModelGateway.Success<>(
                     json.readValue(check(COUNT, 0), prompt.type()), null);
               if (stage.equals("CORRECTING") && !prompt.version().equals("sql-correction-v2"))

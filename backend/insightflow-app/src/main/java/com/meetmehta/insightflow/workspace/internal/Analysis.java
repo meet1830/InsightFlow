@@ -64,8 +64,13 @@ final class Analysis {
         return conclude(answers, "CLARIFICATION", ask.question());
       }
       if (generated instanceof Stop stop) {
+        if ("REVIEW_FAILED".equals(stop.reason())) return conclude(answers, stop.reason(), null);
         boolean omitted = observations.getLast().summary() == null;
-        return conclude(answers, omitted ? "INSUFFICIENT" : stop.name(), null);
+        return conclude(
+            answers,
+            omitted || stop.gap() != null ? "INSUFFICIENT" : stop.reason(),
+            null,
+            Findings.resolve(stop, observations, answers));
       }
       if (generated instanceof SqlGenerator.DefinitionAnswer meaning)
         return new Answer(
@@ -112,6 +117,8 @@ final class Analysis {
                   c ->
                       c.sql().strip().equals(candidate.sql().strip())
                           && c.parameters().equals(candidate.parameters()))) {
+        if (correction != null && !answers.isEmpty())
+          return failedCheck(answers, "REPAIR_FAILED", candidate.check());
         if (correction != null)
           throw new Failure(
               HttpStatus.UNPROCESSABLE_CONTENT,
@@ -123,11 +130,24 @@ final class Analysis {
       if (validation instanceof SqlValidator.Rejection rejection) {
         correction =
             switch (rejection) {
+              case JOIN_ERROR -> Correction.JOIN;
               case COLUMN_ERROR -> Correction.COLUMN;
               case TYPE_MISMATCH -> Correction.TYPE;
               case GROUPING_ERROR -> Correction.GROUPING;
               default -> null;
             };
+        if (!answers.isEmpty()
+            && (repaired || correction == null)
+            && switch (rejection) {
+              case JOIN_ERROR,
+                  COLUMN_ERROR,
+                  TYPE_MISMATCH,
+                  GROUPING_ERROR,
+                  INVALID_SYNTAX,
+                  PARAMETER_MISMATCH ->
+                  true;
+              default -> false;
+            }) return failedCheck(answers, "VALIDATION_FAILED", candidate.check());
         if (repaired || correction == null)
           throw new Failure(
               HttpStatus.UNPROCESSABLE_CONTENT,
@@ -165,6 +185,12 @@ final class Analysis {
               case DIVISION_BY_ZERO -> Correction.DENOMINATOR;
               default -> null;
             };
+        if (!answers.isEmpty()
+            && (repaired || correction == null)
+            && switch ((QueryExecutor.Failure) result) {
+              case MISSING_OBJECT, DIVISION_BY_ZERO, UNSUPPORTED_TYPE, EXECUTION_FAILED -> true;
+              default -> false;
+            }) return failedCheck(answers, "EXECUTION_FAILED", candidate.check());
         if (repaired || correction == null)
           throw new Failure(
               HttpStatus.SERVICE_UNAVAILABLE,
@@ -175,8 +201,20 @@ final class Analysis {
     }
   }
 
+  private static Answer failedCheck(List<Answer> answers, String reason, Check check) {
+    var limitations = List.of("Unverified check objective — " + check.purpose());
+    return conclude(answers, reason, null, new Findings(List.of(), null, limitations));
+  }
+
   private static Answer conclude(List<Answer> answers, String reason, String clarification) {
-    return answers.getFirst().conclude(reason, clarification, answers.subList(1, answers.size()));
+    return conclude(answers, reason, clarification, null);
+  }
+
+  private static Answer conclude(
+      List<Answer> answers, String reason, String clarification, Findings findings) {
+    return answers
+        .getFirst()
+        .conclude(reason, clarification, answers.subList(1, answers.size()), findings);
   }
 
   private Observation observe(int number, Answer answer, boolean aggregate) {

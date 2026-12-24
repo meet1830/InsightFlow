@@ -30,6 +30,7 @@ public final class SqlValidator {
   public sealed interface Outcome permits ValidatedQuery, Rejection {}
 
   public enum Rejection implements Outcome {
+    JOIN_ERROR,
     COLUMN_ERROR,
     GROUPING_ERROR,
     TYPE_MISMATCH,
@@ -93,6 +94,8 @@ public final class SqlValidator {
       SqlText.require(tokens.equals(SqlText.tokens(sql)));
       stage = "describe";
       PostgresDescription.check(reader, sql, bound.parameters());
+      if (candidate.check() != null && !MeasureJoins.preservesRows(select, tables))
+        return reject("measure-join", Rejection.JOIN_ERROR);
       return new ValidatedQuery(
           sql, bound.parameters(), QueryCheck.summaryProjection(select, tables));
     } catch (SQLException failure) {

@@ -52,7 +52,7 @@ class SqlGeneratorTest extends GeminiFixture {
     var candidate = (Candidate) generator.generate("Latest five orders");
     assertThat(candidate.sql()).endsWith("ORDER BY placed_at DESC, id DESC LIMIT ?");
     assertThat(candidate.parameters()).containsExactly(new Parameter(Parameter.Type.INTEGER, 5));
-    assertThat(candidate.metadata().version()).isEqualTo("sql-generation-v10");
+    assertThat(candidate.metadata().version()).isEqualTo("sql-generation-v12");
     assertThat(request)
         .contains("Latest five orders", "sentinel-comment", "orders_pkey", "timestamptz");
     var json = new tools.jackson.databind.json.JsonMapper();
@@ -154,6 +154,112 @@ class SqlGeneratorTest extends GeminiFixture {
   }
 
   @Test
+  void omittedCheckReferencesAreSafeOnlyWhenNoGlossaryTermsMatched() {
+    String check =
+        """
+      {"type":"CHECK","purpose":"Compare sales","inScope":true,"parameters":[],"assumptions":[],"sql":"SELECT count(*) FROM public.orders"}
+      """;
+    reply(check, true);
+    assertThat(generator.generate("Sales")).isInstanceOf(Candidate.class);
+    var definition =
+        new GlossaryLookup.Definition(java.util.UUID.randomUUID(), 1, "Sales", "Captured amounts");
+    generator = new SqlGenerator(access, discovery, gateway, q -> List.of(definition));
+    reply(check, true);
+    assertThat(generator.generate("Sales")).isInstanceOf(ModelFailure.class);
+  }
+
+  @Test
+  void checkMayEchoTheObjectiveButCannotAskForPermissionAndExecute() {
+    String check =
+        """
+      {"type":"CHECK","purpose":"Count orders","inScope":true,"question":"Count orders","usedRefs":[],"parameters":[],"assumptions":[],"sql":"SELECT count(*) FROM public.orders"}
+      """;
+    reply(check, true);
+    assertThat(generator.generate("Count orders")).isInstanceOf(Candidate.class);
+    reply(check, true);
+    assertThat(generator.generate("List customers")).isInstanceOf(ModelFailure.class);
+  }
+
+  @Test
+  void discardsPrematureCommentaryWithoutSendingItToTheNextCheck(CapturedOutput logs) {
+    reply(
+        """
+        {"type":"CHECK","purpose":"Compare output","inScope":true,"usedRefs":[],
+         "sql":"SELECT count(*) AS volume FROM public.orders","parameters":[],"assumptions":[],
+         "hypothesis":"sentinel speculation about demand","gap":"sentinel gap"}
+        """,
+        true);
+    var candidate = (Candidate) generator.generate("Investigate volume");
+    assertThat(candidate.assumptions()).isEmpty();
+    assertThat(candidate.check().purpose()).isEqualTo("Compare output");
+    var observed =
+        new Observation(
+            1,
+            "Compare output",
+            1,
+            false,
+            null,
+            new Summary(List.of("volume"), List.of(List.of("3"))));
+    reply(
+        """
+        {"type":"FINISH","findings":[{"check":1,"row":1,"column":1}]}
+        """,
+        true);
+    var stop = (Stop) generator.advance("Investigate volume", candidate, null, List.of(observed));
+    assertThat(stop.hypothesis()).isNull();
+    assertThat(stop.gap()).isNull();
+    assertThat(request).doesNotContain("sentinel speculation", "sentinel gap");
+    assertThat(logs.getAll()).doesNotContain("sentinel speculation", "sentinel gap");
+    assertThat(calls.get()).isEqualTo(2);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "{\"type\":\"CHECK\",\"purpose\":\"Measure\",\"inScope\":false,\"usedRefs\":[],\"sql\":\"SELECT 1\",\"parameters\":[],\"assumptions\":[],\"hypothesis\":\"guess\"}",
+        "{\"type\":\"CHECK\",\"purpose\":\"Measure\",\"inScope\":true,\"usedRefs\":[],\"sql\":\"SELECT 1\",\"parameters\":[],\"assumptions\":[],\"hypothesis\":\"guess\",\"findings\":[{\"check\":1,\"row\":1,\"column\":1}]}"
+      })
+  void prematureCommentaryCannotBypassScopeOrSubmitFindings(String response) {
+    reply(response, true);
+    failsOnce(Reason.INVALID_OUTPUT);
+  }
+
+  private Stop review(String output) {
+    reply(output, true);
+    var prior =
+        new Candidate("SELECT count(*) FROM public.orders", List.of(), List.of(), List.of(), null);
+    var observation =
+        new Observation(
+            1, "Count", 1, false, null, new Summary(List.of("orders"), List.of(List.of("1"))));
+    return (Stop) generator.advance("Compare orders", prior, null, List.of(observation));
+  }
+
+  @Test
+  void terminalReviewAcceptsEmptySchemaPlaceholdersAndPreservesCitations() {
+    var stop =
+        review(
+            """
+      {"type":"FINISH","usedRefs":[],"assumptions":[],"inScope":true,
+       "findings":[{"check":1,"row":1,"column":1}],"hypothesis":"","gap":"NONE"}
+      """);
+    assertThat(stop.reason()).isEqualTo("FINISH");
+    assertThat(stop.findings()).containsExactly(new Selection(1, 1, 1, null));
+    assertThat(stop.gap()).isNull();
+    assertThat(stop.hypothesis()).isNull();
+  }
+
+  @Test
+  void mixedReviewActionsAreInvalidRatherThanMissingEvidence() {
+    var stop =
+        review(
+            """
+      {"type":"FINISH","sql":"SELECT 1","usedRefs":[],"assumptions":[],"inScope":true}
+      """);
+    assertThat(stop.reason()).isEqualTo("REVIEW_FAILED");
+    assertThat(stop.findings()).isEmpty();
+  }
+
+  @Test
   void returnsOnlyClarification() {
     reply(
         """
@@ -251,7 +357,7 @@ class SqlGeneratorTest extends GeminiFixture {
   private void failsOnce(Reason reason) {
     var failure = (ModelFailure) generator.generate("Latest orders");
     assertThat(failure.reason()).isEqualTo(reason);
-    assertThat(failure.metadata().version()).isEqualTo("sql-generation-v10");
+    assertThat(failure.metadata().version()).isEqualTo("sql-generation-v12");
     assertThat(calls.get()).isOne();
   }
 

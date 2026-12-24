@@ -71,6 +71,8 @@ Start with one Indian e-commerce company, one relational analytics source and on
 
 Keep context bounded and isolated by conversation, including unanswered clarifications. Carry forward confirmed filters, measures and dates unless explicitly changed. Prevent stale replies from silently overwriting another turn. Stream useful stages and safe errors without private model reasoning. Disconnect leaves work running. Reconnect restores progress and saved results. Explicit cancellation stops outstanding work.
 
+[F020](features/F020-evidence-backed-findings.md) uses the final investigation decision to select numeric cells from eligible summaries. Resolve values and period comparisons in Java, link to the saved cells and separate hypotheses and limitations. Preserve successful checks after an ordinary follow-up query failure and identify the unverified objective. Keep denials, cancellation, timeouts and infrastructure failures on the existing hard-stop path.
+
 ### R5 · Learn through a shared glossary
 
 - Every analyst can search, add, edit and delete terms on a dedicated screen. A term and plain-language definition are sufficient for authoring. Show who last changed it and when. [F011](features/F011-shared-glossary.md) uses stable system-generated aliases, case-insensitive literal search across both fields, unique trimmed names ignoring case and version checks on edits and deletes.
