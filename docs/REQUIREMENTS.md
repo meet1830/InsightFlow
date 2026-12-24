@@ -38,7 +38,7 @@ Start with one Indian e-commerce company, one relational analytics source and on
 ### R2 · Understand the data without repeated setup
 
 - Automatically discover tables, columns, types, descriptions, keys and relationships across the entire connected analytics database. Pick up additions and changes without manual registration. Keep identity, chat and report storage separate.
-- [F005](features/F005-schema-discovery.md) reads PostgreSQL catalogs on every internal discovery call through the restricted analytics reader. Keep discovery behind the analyst permission check.
+- [F005](features/F005-schema-discovery.md) reads PostgreSQL catalogs on every internal discovery call through the restricted analytics reader. Keep discovery behind the analyst permission check. [F015](features/F015-analytical-correctness.md) includes small, explicit lists from supported PostgreSQL column constraints and enum types without sampling rows. Treat the labels as untrusted data. Explain a defensible mapping from business language or ask for clarification when the meaning is essential and unclear.
 - Use the relevant schema and shared definitions in each analysis. Ordinary queries need no glossary entry. Ask when the data cannot establish a consequential relationship or meaning.
 - If the schema changes during an investigation, refresh and validate again or explain what can no longer be answered.
 
@@ -48,6 +48,8 @@ Start with one Indian e-commerce company, one relational analytics source and on
 - Generate SQL for detail rows, filtering, ordering, joins, grouping, aggregates, ratios, rankings and time comparisons. Bind data values where applicable. Validate every query before execution, including corrections.
 - Enforce read-only access in the database and application. Reject writes, unsupported statements and unsafe operations. Apply a **30-second timeout and 10,000 returned rows per query**. Mark truncated results and never present a partial calculation as complete.
 - Show a table for arbitrary result columns and a chart when helpful. Keep empty results distinct from zero. Let the analyst inspect SQL, dates, units, filters and calculations.
+
+[F015](features/F015-analytical-correctness.md) keeps analytical self-checks in the generation call. Check join multiplicity, grouping, eligibility, denominators, ranking and local date boundaries against the question and relevant definitions. Resolve named model parameters to ordered typed JDBC bindings before validation. Compare answers with independent calculations on fixed data in tests. Live model accuracy requires separate evaluation.
 
 [F008](features/F008-sql-validation.md) uses JSqlParser, broad analytical reads and an allowlist of safe functions. Inspect every nested query and check source tables against fresh discovery. Use PostgreSQL Parse/Describe on the restricted reader for column, alias and type checks without executing generated SQL.
 

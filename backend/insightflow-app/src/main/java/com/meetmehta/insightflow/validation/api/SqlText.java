@@ -2,6 +2,7 @@ package com.meetmehta.insightflow.validation.api;
 
 import static com.meetmehta.insightflow.validation.api.SqlValidator.Rejection.*;
 
+import com.meetmehta.insightflow.generation.api.Parameter;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.Pattern;
@@ -23,7 +24,7 @@ final class SqlText {
   private static final Pattern WORD = Pattern.compile("[a-zA-Z_][a-zA-Z_0-9]*");
   private static final Pattern TOKEN =
       Pattern.compile(
-          "\\s+|[a-zA-Z_][a-zA-Z_0-9]*|[0-9]+(?:\\.[0-9]+)?|\"[^\"\\p{Cntrl}]+\"|'[a-zA-Z_0-9 ]+'|<>|!=|<=|>=|::|[().,?+*/%=<>-]");
+          "\\s+|[a-zA-Z_][a-zA-Z_0-9]*|[0-9]+(?:\\.[0-9]+)?|\"[^\"\\p{Cntrl}]+\"|'[a-zA-Z_0-9 /+-]+'|<>|!=|<=|>=|::|[().,?+*/%=<>-]");
 
   // A bounded lexical guard and a completeness check, never the source of executable SQL.
   static List<String> tokens(String sql) {
@@ -45,6 +46,43 @@ final class SqlText {
     }
     require(end == sql.length() && depth == 0);
     return result;
+  }
+
+  record Input(String sql, List<Parameter> parameters) {}
+
+  // Bind bare integer BETWEEN endpoints, preserving the position of every original ?.
+  // The lexer keeps quoted text intact. The resulting SQL still passes every validation stage.
+  static Input bindRanges(String sql, List<Parameter> parameters) {
+    var words = tokens(sql);
+    if (!words.contains("between")) return new Input(sql, parameters);
+    var ordered = new ArrayList<Parameter>();
+    var original = parameters.iterator();
+    var matcher = TOKEN.matcher(sql);
+    var output = new StringBuilder();
+    int index = -1;
+    while (matcher.find()) {
+      if (matcher.group().isBlank()) continue;
+      String word = words.get(++index);
+      if (word.equals("?")) {
+        if (!original.hasNext()) throw new Denied(PARAMETER_MISMATCH);
+        ordered.add(original.next());
+      } else if (word.matches("[0-9]+") && isRangeEndpoint(words, index)) {
+        ordered.add(new Parameter(Parameter.Type.INTEGER, Long.parseLong(word)));
+        matcher.appendReplacement(output, "?");
+      }
+    }
+    if (original.hasNext()) throw new Denied(PARAMETER_MISMATCH);
+    return new Input(matcher.appendTail(output).toString(), ordered);
+  }
+
+  private static boolean isRangeEndpoint(List<String> words, int index) {
+    int start = index > 0 && words.get(index - 1).equals("between") ? index - 1 : index - 3;
+    return start >= 0
+        && start + 3 < words.size()
+        && words.get(start).equals("between")
+        && words.get(start + 1).matches("[0-9]+|[?]")
+        && words.get(start + 2).equals("and")
+        && words.get(start + 3).matches("[0-9]+|[?]");
   }
 
   static String name(String raw) {

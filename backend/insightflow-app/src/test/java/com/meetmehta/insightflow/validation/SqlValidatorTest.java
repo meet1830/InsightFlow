@@ -67,6 +67,9 @@ class SqlValidatorTest extends DatabaseTest {
       strings = {
         "SELECT r.state, COUNT(*) AS total FROM public.orders o JOIN public.regions r ON o.region_id=r.id GROUP BY r.state ORDER BY total DESC",
         "WITH totals AS (SELECT region_id, COUNT(*) AS n FROM public.orders GROUP BY region_id) SELECT region_id, DENSE_RANK() OVER (ORDER BY n DESC) AS ranking FROM totals",
+        "SELECT date_trunc('month',timezone('Asia/Kolkata',placed_at)) AS month, count(*) FROM public.orders GROUP BY 1 ORDER BY 1",
+        "SELECT date_trunc('month',placed_at) AS month, count(*) FROM public.orders GROUP BY 1 ORDER BY month",
+        "SELECT order_id, sum(units) FROM public.order_items GROUP BY order_id HAVING sum(units) > 0",
         "SELECT DATE_TRUNC('month', placed_at) AS period, COUNT(*) FROM public.orders GROUP BY period ORDER BY period",
         "SELECT id FROM public.orders WHERE placed_at >= CURRENT_DATE - INTERVAL '30 days'",
         "SELECT AVG(amount) OVER (ORDER BY id ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) FROM public.payments",
@@ -165,6 +168,17 @@ class SqlValidatorTest extends DatabaseTest {
         "SELECT id FROM public.orders; UPDATE public.orders SET id=1",
         "WITH x AS (DELETE FROM public.orders RETURNING id) SELECT id FROM x",
         "WITH RECURSIVE x AS (SELECT id FROM public.orders) SELECT id FROM x",
+        "SELECT count(*) FROM public.orders HAVING sum(pg_sleep(1)) > 0",
+        "SELECT id FROM public.orders WHERE id > 0",
+        "SELECT to_char(pg_sleep(1),'YYYY-MM') FROM public.orders",
+        "SELECT to_char(placed_at,'unsupported') FROM public.orders",
+        "SELECT placed_at AT TIME ZONE pg_sleep(1) FROM public.orders",
+        "SELECT pg_sleep(1) AT TIME ZONE 'Asia/Kolkata' FROM public.orders",
+        "SELECT placed_at AT TIME ZONE 'Not/AZone' FROM public.orders",
+        "SELECT timezone('Not/AZone',placed_at) FROM public.orders",
+        "SELECT timezone('Asia/Kolkata',pg_sleep(1)) FROM public.orders",
+        "SELECT id FROM public.orders WHERE status='Asia/Kolkata'",
+        "SELECT timezone(pg_sleep(1), placed_at) FROM public.orders",
         "SELECT pg_sleep(5) FROM public.orders",
         "SELECT public.sum(id) FROM public.orders",
         "SELECT id INTO shadow FROM public.orders",
@@ -214,8 +228,67 @@ class SqlValidatorTest extends DatabaseTest {
   void rejectsMalformedSqlWithoutEchoingInput(CapturedOutput logs) {
     var invalid = validate("SELECT sentinel_private FROM public.orders WHERE id =");
     assertThat(invalid).isEqualTo(INVALID_SYNTAX);
-    assertThat(logs.getAll()).doesNotContain("sentinel_private");
+    assertThat(logs.getAll())
+        .contains("stage=parse reason=INVALID_SYNTAX")
+        .doesNotContain("sentinel_private");
     assertThat(validate("SELECT ? FROM public.orders", status)).isEqualTo(PARAMETER_MISMATCH);
+  }
+
+  @Test
+  @ExtendWith(OutputCaptureExtension.class)
+  void diagnosesUnboundStatusAndThresholdWithoutLoggingTheirValues(CapturedOutput logs) {
+    String sql =
+        """
+        WITH eligible AS (SELECT id FROM public."orders" WHERE status = ?)
+        SELECT count(*) AS total FROM eligible HAVING count(*) > ?
+        """;
+    var zero = new Parameter(INTEGER, 0);
+    assertThat(validate(sql.replace("status = ?", "status = 'private_status'"), zero))
+        .isEqualTo(UNSUPPORTED_OPERATION);
+    assertThat(validate(sql.replace("> ?", "> 5"), status)).isEqualTo(PARAMETER_MISMATCH);
+    assertThat(validate(sql, status, zero)).isInstanceOf(ValidatedQuery.class);
+    assertThat(logs.getAll())
+        .contains(
+            "stage=policy reason=UNSUPPORTED_OPERATION", "stage=policy reason=PARAMETER_MISMATCH")
+        .doesNotContain("private_status", "sentinel", "WITH eligible");
+  }
+
+  @Test
+  void bindsIntegerRangesBetweenExistingParametersWithoutChangingQuotedNames() {
+    var query =
+        (ValidatedQuery)
+            validate(
+                """
+      SELECT id AS "between 7 and 9" FROM public.orders WHERE status=? AND
+      extract(month FROM placed_at AT TIME ZONE 'Asia/Kolkata') BETWEEN 6 AND 11
+      AND id BETWEEN ? AND 15 LIMIT ?
+      """,
+                status,
+                five,
+                five);
+    assertThat(query.sql()).contains("between 7 and 9", "BETWEEN ? AND ?");
+    assertThat(query.parameters())
+        .extracting(Parameter::value)
+        .containsExactly("sentinel", 6L, 11L, 5L, 15L, 5L);
+    assertThat(validate("SELECT id FROM public.orders WHERE id BETWEEN 1 AND 3 AND status=?"))
+        .isEqualTo(PARAMETER_MISMATCH);
+    assertThat(validate("SELECT id FROM public.orders WHERE id BETWEEN 1 AND pg_sleep(1)"))
+        .isInstanceOf(Rejection.class);
+  }
+
+  @Test
+  void validatesLocalCalendarGroupingWithBoundZoneAndMonthRange() {
+    var zone = new Parameter(TEXT, "Asia/Kolkata");
+    assertThat(
+            validate(
+                "SELECT date_trunc('month', placed_at AT TIME ZONE ?) AS period FROM public.orders WHERE extract(month FROM (placed_at AT TIME ZONE ?)) BETWEEN ? AND ? GROUP BY 1",
+                zone,
+                zone,
+                new Parameter(INTEGER, 6),
+                new Parameter(INTEGER, 11)))
+        .isInstanceOf(ValidatedQuery.class);
+    assertThat(validate("SELECT placed_at AT TIME ZONE 'Asia/Kolkata' FROM public.orders"))
+        .isInstanceOf(ValidatedQuery.class);
   }
 
   @Test

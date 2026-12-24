@@ -51,7 +51,7 @@ class SqlGeneratorTest extends GeminiFixture {
     var candidate = (Candidate) generator.generate("Latest five orders");
     assertThat(candidate.sql()).endsWith("ORDER BY placed_at DESC, id DESC LIMIT ?");
     assertThat(candidate.parameters()).containsExactly(new Parameter(Parameter.Type.INTEGER, 5));
-    assertThat(candidate.metadata().version()).isEqualTo("sql-generation-v3");
+    assertThat(candidate.metadata().version()).isEqualTo("sql-generation-v9");
     assertThat(request)
         .contains("Latest five orders", "sentinel-comment", "orders_pkey", "timestamptz");
     var json = new tools.jackson.databind.json.JsonMapper();
@@ -62,11 +62,48 @@ class SqlGeneratorTest extends GeminiFixture {
             .get(0)
             .path("text")
             .asString();
+    assertThat(instructions)
+        .contains(
+            "allowedValues",
+            "No glossary matches",
+            "Omit question",
+            "CLARIFICATION: only type and question",
+            "zero guards",
+            ":state")
+        .doesNotContain("Apply relevant definitions", "Maharashtra", "captured");
     var schema =
         json.readTree(
             instructions.substring(instructions.indexOf('{'), instructions.lastIndexOf('}') + 1));
     assertThat(schema.path("required")).isEqualTo(json.readTree("[\"type\"]"));
     assertThat(logs.getAll()).doesNotContain("sentinel", "Latest five orders", "SELECT id");
+  }
+
+  @Test
+  void ignoresAnExactQuestionEchoInAnOtherwiseValidSqlAnswer() {
+    reply(
+        """
+       {"type":"SQL","question":"Give successful payments","usedRefs":[],
+        "sql":"SELECT id FROM public.payments WHERE status=:state",
+        "parameters":[{"name":"state","type":"TEXT","value":"captured"}],
+        "assumptions":["Successful means captured"],"clarificationPoints":[],
+        "rule":{"term":"","definition":""}}
+       """,
+        true);
+    var answer = (Candidate) generator.generate("Give successful payments");
+    assertThat(answer.parameters()).containsExactly(new Parameter(Parameter.Type.TEXT, "captured"));
+    assertThat(answer.proposal()).isNull();
+    assertThat(calls.get()).isOne();
+  }
+
+  @Test
+  void rejectsSqlAccompaniedByADifferentQuestion() {
+    reply(
+        """
+       {"type":"SQL","question":"Which orders?","usedRefs":[],
+        "sql":"SELECT id FROM public.orders","parameters":[],"assumptions":[]}
+       """,
+        true);
+    failsOnce(Reason.INVALID_OUTPUT);
   }
 
   @Test
@@ -83,6 +120,36 @@ class SqlGeneratorTest extends GeminiFixture {
         .extracting(Parameter::value)
         .containsExactly(java.time.OffsetDateTime.parse("2026-11-01T00:00:00+05:30"), 12L);
     assertThat(candidate.assumptions()).containsExactly("India time");
+  }
+
+  @Test
+  void bindsRepeatedNamesInSqlOrderAcrossCtesIgnoringPostgresCasts() {
+    reply(
+        """
+      {"type":"SQL","usedRefs":[],"sql":"WITH a AS (SELECT id FROM public.orders WHERE status=:eligible) SELECT id::numeric FROM a WHERE id>:threshold OR id=:threshold",
+      "parameters":[{"name":"threshold","type":"INTEGER","value":5},{"name":"eligible","type":"TEXT","value":"completed"}],"assumptions":[]}
+      """,
+        true);
+    var result = (Candidate) generator.generate("Eligible orders");
+    assertThat(result.sql())
+        .isEqualTo(
+            "WITH a AS (SELECT id FROM public.orders WHERE status=?) SELECT id::numeric FROM a WHERE id>? OR id=?");
+    assertThat(result.parameters())
+        .extracting(Parameter::value)
+        .containsExactly("completed", 5L, 5L);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"id=:missing", "id=:a OR id=:missing", "id=:a OR id=?", "id=1"})
+  void rejectsUnknownUnusedOrMixedBindings(String condition) {
+    reply(
+        """
+      {"type":"SQL","usedRefs":[],"sql":"SELECT id FROM public.orders WHERE %s",
+      "parameters":[{"name":"a","type":"INTEGER","value":5}],"assumptions":[]}
+      """
+            .formatted(condition),
+        true);
+    failsOnce(Reason.INVALID_OUTPUT);
   }
 
   @Test
@@ -145,7 +212,7 @@ class SqlGeneratorTest extends GeminiFixture {
   private void failsOnce(Reason reason) {
     var failure = (ModelFailure) generator.generate("Latest orders");
     assertThat(failure.reason()).isEqualTo(reason);
-    assertThat(failure.metadata().version()).isEqualTo("sql-generation-v3");
+    assertThat(failure.metadata().version()).isEqualTo("sql-generation-v9");
     assertThat(calls.get()).isOne();
   }
 

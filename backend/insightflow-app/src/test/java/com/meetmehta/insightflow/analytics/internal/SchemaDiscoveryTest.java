@@ -88,6 +88,52 @@ class SchemaDiscoveryTest extends DatabaseTest {
   }
 
   @Test
+  void discoversDeclaredChoicesAndRefreshesWithoutReadingBusinessRows() throws Exception {
+    var tables = discovery.discover();
+    assertThat(table(tables, "public", "payments").columns())
+        .contains(new Column("status", "text", false, null, List.of("captured", "failed")));
+    assertThat(table(tables, "public", "orders").columns())
+        .contains(
+            new Column(
+                "status", "text", false, null, List.of("completed", "cancelled", "pending")));
+    assertThat(table(tables, "public", "returns").columns())
+        .contains(new Column("status", "text", false, null, List.of("settled", "pending")));
+    admin(
+        """
+      SET ROLE analytics_owner;
+      CREATE TYPE channel AS ENUM ('in store','online');
+      ALTER TABLE orders ADD COLUMN channel channel,
+        ADD COLUMN "New State" text CHECK ("New State" IN ('A, B','don''t')),
+        ADD COLUMN arbitrary text CHECK (arbitrary IN ('x','y') OR arbitrary LIKE 'Z%');
+      """);
+    try {
+      var columns = orders();
+      assertThat(columns)
+          .contains(
+              new Column("New State", "text", true, null, List.of("A, B", "don't")),
+              new Column("arbitrary", "text", true, null));
+      assertThat(columns)
+          .filteredOn(c -> c.name().equals("channel"))
+          .singleElement()
+          .satisfies(c -> assertThat(c.allowedValues()).containsExactly("in store", "online"));
+      admin(
+          """
+        ALTER TABLE orders ADD CHECK ("New State" <> 'A, B');
+        ALTER TYPE channel ADD VALUE 'other';
+        """);
+      assertThat(orders())
+          .contains(new Column("New State", "text", true, null))
+          .filteredOn(c -> c.name().equals("channel"))
+          .singleElement()
+          .satisfies(
+              c -> assertThat(c.allowedValues()).containsExactly("in store", "online", "other"));
+    } finally {
+      admin(
+          "ALTER TABLE orders DROP COLUMN channel, DROP COLUMN \"New State\", DROP COLUMN arbitrary; DROP TYPE channel");
+    }
+  }
+
+  @Test
   void refreshesAfterEachCommittedChange() throws Exception {
     admin("SET ROLE analytics_owner; ALTER TABLE orders ADD COLUMN channel text");
     try {

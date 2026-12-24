@@ -31,10 +31,26 @@ class PostgresSchemaDiscovery implements SchemaDiscovery {
           + """
       SELECT v.oid, v.nspname, v.relname, obj_description(v.oid, 'pg_class') AS description,
              a.attname, format_type(a.atttypid, a.atttypmod) AS type,
-             NOT a.attnotnull AS nullable, col_description(v.oid, a.attnum) AS comment
+             NOT a.attnotnull AS nullable, col_description(v.oid, a.attnum) AS comment,
+             quote_ident(a.attname) AS identifier,
+             CASE WHEN checks.total = 1 AND a.atttypid = 'text'::regtype
+                  THEN checks.expression END AS text_check,
+             CASE WHEN checks.total = 0 AND t.typtype = 'e'
+                  THEN ARRAY(SELECT e.enumlabel::text FROM pg_catalog.pg_enum e
+                             WHERE e.enumtypid = t.oid ORDER BY e.enumsortorder LIMIT 33)
+             END AS labels
       FROM visible v
       LEFT JOIN pg_catalog.pg_attribute a
         ON a.attrelid = v.oid AND a.attnum > 0 AND NOT a.attisdropped
+      LEFT JOIN pg_catalog.pg_type t ON t.oid = a.atttypid
+      LEFT JOIN LATERAL (
+        SELECT count(*) AS total,
+               min(pg_get_expr(k.conbin, k.conrelid)) FILTER (
+                 WHERE k.convalidated AND cardinality(k.conkey) = 1
+               ) AS expression
+        FROM pg_catalog.pg_constraint k
+        WHERE k.conrelid = v.oid AND k.contype = 'c' AND a.attnum = ANY(k.conkey)
+      ) checks ON true
       ORDER BY v.nspname, v.relname, a.attnum
       """;
 
@@ -99,7 +115,8 @@ class PostgresSchemaDiscovery implements SchemaDiscovery {
                             column,
                             row.getString("type"),
                             row.getBoolean("nullable"),
-                            row.getString("comment")));
+                            row.getString("comment"),
+                            allowedValues(row)));
               }
             });
     jdbc.query(
@@ -122,6 +139,41 @@ class PostgresSchemaDiscovery implements SchemaDiscovery {
             });
     return tables.values().stream().map(TableBuilder::build).toList();
   }
+
+  // Only accept PostgreSQL's entire canonical text IN expression. Never evaluate a
+  // constraint or expose arbitrary predicate text. Omit partial or oversized lists.
+  private static List<String> allowedValues(java.sql.ResultSet row) throws java.sql.SQLException {
+    var labels = row.getArray("labels");
+    if (labels != null) {
+      try {
+        var values = (String[]) labels.getArray();
+        return values.length <= 32 ? List.of(values) : List.of();
+      } finally {
+        labels.free();
+      }
+    }
+    String check = row.getString("text_check");
+    if (check == null || check.length() > 4096) return List.of();
+    String prefix = "(" + row.getString("identifier") + " = ANY (ARRAY[";
+    String suffix = "]))";
+    if (!check.startsWith(prefix) || !check.endsWith(suffix)) return List.of();
+    String literals = check.substring(prefix.length(), check.length() - suffix.length());
+    var choices = new LinkedHashSet<String>();
+    var token = TEXT_CHOICE.matcher(literals);
+    int start = 0;
+    while (token.region(start, literals.length()).lookingAt()) {
+      choices.add(token.group(1).replace("''", "'"));
+      if (choices.size() > 32) return List.of();
+      start = token.end();
+      if (start == literals.length()) return List.copyOf(choices);
+      if (!literals.startsWith(", ", start)) return List.of();
+      start += 2;
+    }
+    return List.of();
+  }
+
+  private static final java.util.regex.Pattern TEXT_CHOICE =
+      java.util.regex.Pattern.compile("'((?:[^']|''){1,128})'::text");
 
   private record Reference(String name, Name target) {}
 

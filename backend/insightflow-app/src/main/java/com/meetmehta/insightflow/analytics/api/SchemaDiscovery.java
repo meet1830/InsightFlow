@@ -1,5 +1,6 @@
 package com.meetmehta.insightflow.analytics.api;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
 public interface SchemaDiscovery {
@@ -20,7 +21,20 @@ public interface SchemaDiscovery {
     }
   }
 
-  record Column(String name, String type, boolean nullable, String description) {}
+  record Column(
+      String name,
+      String type,
+      boolean nullable,
+      String description,
+      @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> allowedValues) {
+    public Column {
+      allowedValues = List.copyOf(allowedValues);
+    }
+
+    public Column(String name, String type, boolean nullable, String description) {
+      this(name, type, nullable, description, List.of());
+    }
+  }
 
   record Key(String name, boolean primary, List<String> columns) {
     public Key {
