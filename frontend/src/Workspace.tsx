@@ -1,3 +1,5 @@
+import { Shell, Welcome } from "./Shell";
+import type { Session } from "./Account";
 import { loadTimeline, type Turn } from "./timeline";
 import { ReportDownload } from "./ReportDownload";
 import {
@@ -15,12 +17,19 @@ import { ResultChart } from "./ResultChart";
 import {
   RotateCcw,
   Pencil,
-  Plus,
+  ArrowUp,
+  ArrowDown,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
 import { AnswerHistory } from "./AnswerHistory";
-import { useEffect, useRef, useState } from "react";
+import {
+  useLayoutEffect,
+  useEffectEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 
 const endpoint = "/api/v1/questions";
@@ -341,10 +350,68 @@ function Results({
   );
 }
 
+function Composer({
+  initial,
+  value,
+  change,
+  pending,
+  send,
+}: {
+  initial?: boolean;
+  value: string;
+  change: React.Dispatch<string>;
+  pending: boolean;
+  send: () => void;
+}) {
+  return (
+    <form
+      className="composer"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!pending && value.trim()) send();
+      }}
+    >
+      <textarea
+        aria-label={initial ? "Ask a question" : "Reply to this answer"}
+        placeholder={
+          initial
+            ? "Ask a question about your data…"
+            : "Ask a follow-up question…"
+        }
+        rows={1}
+        value={value}
+        disabled={pending}
+        onChange={(event) => change(event.target.value)}
+        onKeyDown={(event) => {
+          if (
+            event.key === "Enter" &&
+            !event.shiftKey &&
+            !event.nativeEvent.isComposing
+          ) {
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+          }
+        }}
+      />
+      <button
+        title={initial ? "Ask" : "Send reply"}
+        disabled={pending || !value.trim()}
+      >
+        <ArrowUp size={19} />
+        <span className="sr-only">{initial ? "Ask" : "Send reply"}</span>
+      </button>
+    </form>
+  );
+}
+
 export function Workspace({
+  session,
+  footer,
   csrfToken,
   onExpired,
 }: {
+  session?: Session;
+  footer?: React.ReactNode;
   csrfToken: string;
   onExpired: () => void;
 }) {
@@ -354,7 +421,39 @@ export function Workspace({
   const visibleAnswers = turns.map((turn) => turn.answer);
   const view = visibleAnswers.at(-1);
   const [head, setHead] = useState(0);
-  const bottom = useRef<HTMLDivElement>(null);
+  const timeline = useRef<HTMLDivElement>(null);
+  const [away, setAway] = useState(false);
+  const scrollOnOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (scrollOnOpen.current) {
+      scrollOnOpen.current = false;
+      // Only move the chat viewport. scrollIntoView can move the header as well.
+      const pane = timeline.current;
+      const last = pane?.querySelector(".turn:last-child");
+      if (pane && last) {
+        pane.scrollTop +=
+          last.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+      }
+    }
+    const el = timeline.current;
+    if (!el) return;
+    function update() {
+      if (el) setAway(el.scrollHeight - el.scrollTop - el.clientHeight > 160);
+    }
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    observer.observe(el.firstElementChild!);
+    return () => observer.disconnect();
+  }, [turns]);
+  function latest() {
+    const el = timeline.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+      setAway(false);
+    }
+  }
   const [reply, setReply] = useState("");
   const [editing, setEditing] = useState<number>();
   const [pending, setPending] = useState(false);
@@ -433,10 +532,9 @@ export function Workspace({
       setReply("");
       setTurns(next);
       setHead(data.latestVersion);
-      if (submission && url.endsWith("/versions"))
-        requestAnimationFrame(() =>
-          bottom.current?.scrollIntoView?.({ block: "end" }),
-        );
+      scrollOnOpen.current =
+        (!!submission && url.endsWith("/versions")) ||
+        (!submission && !url.includes("?version="));
       setQuestion(data.question);
       setEditing(undefined);
       history.replaceState(null, "", "/?answer=" + encodeURIComponent(data.id));
@@ -468,9 +566,10 @@ export function Workspace({
       }
     }
   }
+  const restore = useEffectEvent(request);
   useEffect(() => {
     const id = new URLSearchParams(location.search).get("answer");
-    if (id) void request(endpoint + "/" + encodeURIComponent(id), onExpired);
+    if (id) void restore(endpoint + "/" + encodeURIComponent(id), onExpired);
     return () => {
       active.current?.abort();
       active.current = null;
@@ -520,7 +619,7 @@ export function Workspace({
   }
   const busy = view?.type === "UNCONFIRMED" && !!view.progress;
 
-  function editor(target?: Version) {
+  function editor(target: Version) {
     return (
       <form
         className="space-y-4"
@@ -530,7 +629,7 @@ export function Workspace({
         }}
       >
         <label htmlFor="question" className="block text-xl font-semibold">
-          {editing ? "Edit question" : "Ask a question"}
+          Edit question
         </label>
         <textarea
           id="question"
@@ -546,227 +645,271 @@ export function Workspace({
           private history.
         </p>
         <div className="flex gap-2">
-          <Button disabled={pending || !question.trim()}>
-            {editing ? "Save and run" : "Ask"}
+          <Button disabled={pending || !question.trim()}>Save and run</Button>
+          <Button
+            type="button"
+            disabled={pending}
+            onClick={() => {
+              setEditing(undefined);
+              setQuestion(target.question);
+              setError("");
+            }}
+          >
+            Cancel
           </Button>
-          {target && (
-            <Button
-              type="button"
-              disabled={pending}
-              onClick={() => {
-                setEditing(undefined);
-                setQuestion(target.question);
-                setError("");
-              }}
-            >
-              Cancel
-            </Button>
-          )}
         </div>
       </form>
     );
   }
   return (
-    <section className="grid min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:grid-cols-[15rem_minmax(0,1fr)]">
-      <aside className="space-y-4 border-b border-slate-200 bg-slate-50 p-4 md:border-r md:border-b-0">
-        <Button
-          className="w-full"
-          disabled={pending}
-          onClick={() => {
-            setQuestion("");
-            setReply("");
-            setTurns([]);
-            setEditing(undefined);
-            setError("");
-            history.replaceState(null, "", "/");
+    <Shell
+      session={session}
+      footer={footer}
+      onExpired={onExpired}
+      chat={{
+        title: turns[0]?.answer.question,
+        pending,
+        start: () => {
+          setQuestion("");
+          setReply("");
+          setTurns([]);
+          setEditing(undefined);
+          setError("");
+          setAway(false);
+          history.replaceState(null, "", "/");
+        },
+        history: (show) => (
+          <>
+            <div className="recent-label">
+              Recent
+              <button
+                aria-label="Refresh history"
+                className="icon-action"
+                onClick={() => setRevision((value) => value + 1)}
+              >
+                <RotateCcw size={14} />
+              </button>
+            </div>
+            <AnswerHistory
+              key={revision}
+              selected={view?.id}
+              disabled={pending}
+              onExpired={onExpired}
+              onOpen={(id) => {
+                show();
+                open(id);
+              }}
+            />
+          </>
+        ),
+      }}
+    >
+      {!view && (
+        <Welcome>
+          <Composer
+            initial
+            value={question}
+            change={setQuestion}
+            pending={pending}
+            send={() => submit()}
+          />
+          <p className="hint">
+            Use synthetic data only. Your questions are saved in private
+            history.
+          </p>
+        </Welcome>
+      )}
+      {view && (
+        <div
+          className="thread"
+          ref={timeline}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            setAway(el.scrollHeight - el.scrollTop - el.clientHeight > 160);
           }}
         >
-          <Plus size={16} /> New conversation
-        </Button>
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-slate-600">
-            Private history
-          </h2>
-          <button
-            aria-label="Refresh history"
-            className="cursor-pointer p-2"
-            onClick={() => setRevision((value) => value + 1)}
-          >
-            <RotateCcw size={15} />
-          </button>
-        </div>
-        <AnswerHistory
-          key={revision}
-          selected={view?.id}
-          disabled={pending}
-          onExpired={onExpired}
-          onOpen={(id) => open(id)}
-        />
-      </aside>
-      <div className="min-w-0 space-y-5 p-5 sm:p-7">
-        {!view && editor()}
-        {turns.map(({ answer: view, siblings }) => {
-          const position = siblings.indexOf(view.version);
-          const path =
-            endpoint +
-            "/" +
-            encodeURIComponent(view.id) +
-            "/versions/" +
-            view.version;
-          const running = view.type === "UNCONFIRMED" && view.progress;
-          return (
-            <article
-              key={path}
-              className="min-w-0 space-y-5 border-b border-slate-200 pb-6 last:border-0"
-            >
-              {editing === view.version ? (
-                editor(view)
-              ) : (
-                <div className="ml-auto w-fit max-w-[95%] space-y-2 rounded-2xl rounded-tr-sm bg-slate-100 px-5 py-3">
-                  <h3 className="font-medium whitespace-pre-wrap break-words">
-                    {view.question}
-                  </h3>
-                  <div className="flex flex-wrap items-center justify-end gap-3 text-sm text-slate-600">
-                    {siblings.length > 1 && (
-                      <>
-                        <button
-                          aria-label="Previous version"
-                          className="cursor-pointer p-1 disabled:opacity-30"
-                          disabled={
-                            pending || busy || !!editing || position === 0
-                          }
-                          onClick={() => open(view.id, siblings[position - 1])}
-                        >
-                          <ChevronLeft size={18} />
-                        </button>
-                        <span>
-                          {position + 1} / {siblings.length}
-                        </span>
-                        <button
-                          aria-label="Next version"
-                          className="cursor-pointer p-1 disabled:opacity-30"
-                          disabled={
-                            pending ||
-                            busy ||
-                            !!editing ||
-                            position === siblings.length - 1
-                          }
-                          onClick={() => open(view.id, siblings[position + 1])}
-                        >
-                          <ChevronRight size={18} />
-                        </button>
-                      </>
-                    )}
+          <div className="conversation">
+            {turns.map(({ answer: view, siblings }) => {
+              const position = siblings.indexOf(view.version);
+              const path =
+                endpoint +
+                "/" +
+                encodeURIComponent(view.id) +
+                "/versions/" +
+                view.version;
+              const running = view.type === "UNCONFIRMED" && view.progress;
+              return (
+                <article key={path} className="turn min-w-0 space-y-5">
+                  {editing === view.version ? (
+                    editor(view)
+                  ) : (
+                    <div className="question-bubble">
+                      <h3 className="font-medium whitespace-pre-wrap break-words">
+                        {view.question}
+                      </h3>
+                      <div className="flex flex-wrap items-center justify-end gap-3 text-sm text-slate-600">
+                        {siblings.length > 1 && (
+                          <>
+                            <button
+                              aria-label="Previous version"
+                              className="cursor-pointer p-1 disabled:opacity-30"
+                              disabled={
+                                pending || busy || !!editing || position === 0
+                              }
+                              onClick={() =>
+                                open(view.id, siblings[position - 1])
+                              }
+                            >
+                              <ChevronLeft size={18} />
+                            </button>
+                            <span>
+                              {position + 1} / {siblings.length}
+                            </span>
+                            <button
+                              aria-label="Next version"
+                              className="cursor-pointer p-1 disabled:opacity-30"
+                              disabled={
+                                pending ||
+                                busy ||
+                                !!editing ||
+                                position === siblings.length - 1
+                              }
+                              onClick={() =>
+                                open(view.id, siblings[position + 1])
+                              }
+                            >
+                              <ChevronRight size={18} />
+                            </button>
+                          </>
+                        )}
+                        {!busy && (
+                          <button
+                            disabled={pending || !!editing}
+                            title="Edit question"
+                            className="icon-action"
+                            onClick={() => {
+                              setQuestion(view.question);
+                              setEditing(view.version);
+                            }}
+                          >
+                            <Pencil size={14} />
+                            <span className="sr-only">Edit</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  {view.changes && view.changes.length > 0 && (
+                    <section className="rounded-lg bg-slate-50 p-3 text-sm break-words">
+                      <h4 className="font-semibold">What changed</h4>
+                      <ul>
+                        {view.changes.map((item, i) => (
+                          <li key={i}>{item}</li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                  {view.type === "EXPLANATION" && (
+                    <section className="space-y-2 break-words">
+                      <h4 className="font-semibold">
+                        Explanation of the saved answer
+                      </h4>
+                      <p className="whitespace-pre-wrap">{view.detail}</p>
+                    </section>
+                  )}
+                  {view.type === "FAILED" && (
+                    <p role="alert" className="text-red-700">
+                      {view.detail}
+                    </p>
+                  )}
+                  {view.type === "CLARIFICATION" && (
+                    <p role="status" className="break-words">
+                      {view.clarification}
+                    </p>
+                  )}
+                  {running && (
+                    <Investigation
+                      key={path + "-" + revision}
+                      initial={running}
+                      path={path}
+                      refresh={() => {
+                        setRevision((value) => value + 1);
+                        open(view.id, view.version);
+                      }}
+                      cancel={() =>
+                        void request(path + "/cancel", onExpired, {
+                          body: {},
+                          text: view.question,
+                          token: csrfToken,
+                        })
+                      }
+                    />
+                  )}
+                  {view.type === "UNCONFIRMED" && !running && (
+                    <p role="status">
+                      Outcome unconfirmed. This request may still be running.
+                      Reopen to check for a result.
+                    </p>
+                  )}
+                  {view.type === "TABLE" && (
+                    <Learning
+                      latest={view.version === head}
+                      answer={view}
+                      decide={(decision) =>
+                        void request(
+                          endpoint +
+                            "/" +
+                            encodeURIComponent(view.id) +
+                            "/glossary",
+                          onExpired,
+                          {
+                            body: { expectedVersion: view.version, decision },
+                            text: view.question,
+                            token: csrfToken,
+                          },
+                        )
+                      }
+                    />
+                  )}
+                  {(view.type === "TABLE" || view.type === "DEFINITION") && (
+                    <Evidence version={view.version} answer={view} />
+                  )}
+                  <div className="flex flex-wrap gap-2">
                     {!busy && (
                       <button
+                        title="Retry"
+                        className="icon-action"
                         disabled={pending || !!editing}
-                        className="flex cursor-pointer items-center gap-1 hover:text-primary disabled:opacity-40"
-                        onClick={() => {
-                          setQuestion(view.question);
-                          setEditing(view.version);
-                        }}
+                        onClick={() => submit(view, "retry")}
                       >
-                        <Pencil size={14} />
-                        Edit
+                        <RotateCcw size={16} />
+                        <span className="sr-only">Retry</span>
                       </button>
                     )}
+                    <ReportDownload
+                      view={view}
+                      items={visibleAnswers}
+                      onExpired={onExpired}
+                    />
                   </div>
-                </div>
-              )}
-              {view.changes && view.changes.length > 0 && (
-                <section className="rounded-lg bg-slate-50 p-3 text-sm break-words">
-                  <h4 className="font-semibold">What changed</h4>
-                  <ul>
-                    {view.changes.map((item, i) => (
-                      <li key={i}>{item}</li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-              {view.type === "EXPLANATION" && (
-                <section className="space-y-2 break-words">
-                  <h4 className="font-semibold">
-                    Explanation of the saved answer
-                  </h4>
-                  <p className="whitespace-pre-wrap">{view.detail}</p>
-                </section>
-              )}
-              {view.type === "FAILED" && (
-                <p role="alert" className="text-red-700">
-                  {view.detail}
-                </p>
-              )}
-              {view.type === "CLARIFICATION" && (
-                <p role="status" className="break-words">
-                  {view.clarification}
-                </p>
-              )}
-              {running && (
-                <Investigation
-                  key={path + "-" + revision}
-                  initial={running}
-                  path={path}
-                  refresh={() => {
-                    setRevision((value) => value + 1);
-                    open(view.id, view.version);
-                  }}
-                  cancel={() =>
-                    void request(path + "/cancel", onExpired, {
-                      body: {},
-                      text: view.question,
-                      token: csrfToken,
-                    })
-                  }
-                />
-              )}
-              {view.type === "UNCONFIRMED" && !running && (
-                <p role="status">
-                  Outcome unconfirmed. This request may still be running. Reopen
-                  to check for a result.
-                </p>
-              )}
-              {view.type === "TABLE" && (
-                <Learning
-                  latest={view.version === head}
-                  answer={view}
-                  decide={(decision) =>
-                    void request(
-                      endpoint +
-                        "/" +
-                        encodeURIComponent(view.id) +
-                        "/glossary",
-                      onExpired,
-                      {
-                        body: { expectedVersion: view.version, decision },
-                        text: view.question,
-                        token: csrfToken,
-                      },
-                    )
-                  }
-                />
-              )}
-              {(view.type === "TABLE" || view.type === "DEFINITION") && (
-                <Evidence version={view.version} answer={view} />
-              )}
-              <div className="flex flex-wrap gap-2">
-                {!busy && (
-                  <Button
-                    disabled={pending || !!editing}
-                    onClick={() => submit(view, "retry")}
-                  >
-                    <RotateCcw size={15} />
-                    Retry
-                  </Button>
-                )}
-                <ReportDownload
-                  view={view}
-                  items={visibleAnswers}
-                  onExpired={onExpired}
-                />
-              </div>
-            </article>
-          );
-        })}
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {view && away && (
+        <div className="jump">
+          <button
+            aria-label="Jump to latest"
+            title="Jump to latest"
+            onClick={latest}
+          >
+            <ArrowDown size={18} />
+          </button>
+        </div>
+      )}
+      <div className="chat-controls">
         {error && (
           <p role="alert" className="text-red-700">
             {error}
@@ -780,32 +923,14 @@ export function Workspace({
           !editing &&
           view.type !== "UNCONFIRMED" &&
           view.type !== "FAILED" && (
-            <form
-              className="space-y-3 rounded-2xl border border-slate-300 bg-white p-4 shadow-sm focus-within:border-primary"
-              onSubmit={(event) => {
-                event.preventDefault();
-                submit(view, "reply");
-              }}
-            >
-              <label htmlFor="reply" className="sr-only">
-                Reply to this answer
-              </label>
-              <textarea
-                id="reply"
-                rows={2}
-                className="w-full resize-y outline-none"
-                placeholder="Ask a follow-up question…"
-                value={reply}
-                disabled={pending}
-                onChange={(event) => setReply(event.target.value)}
-              />
-              <div className="flex justify-end">
-                <Button disabled={pending || !reply.trim()}>Send reply</Button>
-              </div>
-            </form>
+            <Composer
+              value={reply}
+              change={setReply}
+              pending={pending}
+              send={() => submit(view, "reply")}
+            />
           )}
-        <div ref={bottom} />
       </div>
-    </section>
+    </Shell>
   );
 }

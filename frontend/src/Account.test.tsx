@@ -16,6 +16,7 @@ afterEach(() => {
 });
 const account = {
   id: "current-id",
+  displayName: "Demo User",
   email: "both@example.test",
   administrator: true,
   analyst: true,
@@ -26,8 +27,10 @@ const anonymous = () => new Response(null, { status: 401 });
 it("shows current grants and sends the session CSRF token on sign-out", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(account)));
   render(<Account />);
-  expect(await screen.findByText(/Manage users/)).toBeVisible();
-  expect(screen.getByText(/Analyze data/)).toBeVisible();
+  expect(screen.queryByText(account.email)).toBeNull();
+  fireEvent.click(await screen.findByText("Demo User"));
+  expect(screen.getByText("Administrator")).toBeVisible();
+  expect(screen.getByText("Analyst")).toBeVisible();
   const form = screen.getByRole("button", { name: "Sign out" }).closest("form");
   expect(form).toHaveAttribute("action", "/api/v1/logout");
   expect(form).toHaveAttribute("method", "post");
@@ -45,8 +48,9 @@ it("clears a stale session on focus", async () => {
       .mockResolvedValueOnce(anonymous()),
   );
   render(<Account />);
-  expect(await screen.findByText(account.email)).toBeVisible();
-  expect(screen.queryByText(/Manage users/)).toBeNull();
+  fireEvent.click(await screen.findByText("Demo User"));
+  expect(screen.getByText(account.email)).toBeVisible();
+  expect(screen.queryByText("Administrator")).toBeNull();
   fireEvent.focus(window);
   expect(await screen.findByRole("link")).toBeVisible();
   expect(screen.queryByText(account.email)).toBeNull();
@@ -74,7 +78,8 @@ it("rechecks access when another tab signs out", async () => {
       .mockResolvedValueOnce(anonymous()),
   );
   render(<Account />);
-  expect(await screen.findByText(account.email)).toBeVisible();
+  fireEvent.click(await screen.findByText("Demo User"));
+  expect(screen.getByText(account.email)).toBeVisible();
   const otherTab = new BroadcastChannel("insightflow-session");
   otherTab.postMessage("logout");
   otherTab.close();
@@ -169,6 +174,51 @@ it("clears the team when management permission is lost", async () => {
   );
   fireEvent.click(screen.getByRole("button", { name: "Refresh team" }));
   await waitFor(() => expect(screen.queryByText(member.email)).toBeNull());
-  expect(await screen.findByText(/Analyze data/)).toBeVisible();
+  expect(await screen.findByText("Demo User")).toBeVisible();
   expect(screen.queryByText(member.email)).toBeNull();
+});
+
+it("keeps the guest composer disabled without requesting private history", async () => {
+  const fetch = vi.fn().mockResolvedValueOnce(anonymous());
+  vi.stubGlobal("fetch", fetch);
+  render(<Account />);
+  await screen.findByRole("link");
+  expect(screen.getByPlaceholderText(/Sign in or register/)).toBeDisabled();
+  expect(screen.queryByText("Shared glossary")).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it("uses the fallback profile, closes on Escape and restores keyboard focus", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ ...account, displayName: "" })),
+  );
+  render(<Account />);
+  const trigger = await screen.findByRole("button", { name: "Account" });
+  fireEvent.click(trigger);
+  expect(screen.getByText(account.id)).toBeVisible();
+  fireEvent.keyDown(screen.getByText(account.id), { key: "Escape" });
+  expect(screen.queryByText(account.email)).toBeNull();
+  expect(trigger).toHaveFocus();
+});
+
+it("uses system appearance until a preference is selected", async () => {
+  const media = {
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  };
+  vi.stubGlobal("matchMedia", () => media);
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(anonymous()));
+  render(<Account />);
+  await screen.findByRole("link");
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  fireEvent.change(screen.getByLabelText("Appearance"), {
+    target: { value: "light" },
+  });
+  expect(document.documentElement.dataset.theme).toBe("light");
+  expect(localStorage.getItem("appearance")).toBe("light");
+  localStorage.removeItem("appearance");
 });

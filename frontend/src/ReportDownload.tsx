@@ -1,3 +1,4 @@
+import { Download } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { validVersion, type Version } from "./savedAnswer";
@@ -25,9 +26,15 @@ export function ReportDownload(props: Props) {
   if (!props.items.some(eligible)) return null;
   return (
     <>
-      <Button type="button" onClick={() => setOpen(true)}>
-        Download PDF
-      </Button>
+      <button
+        className="icon-action"
+        title="Download PDF"
+        type="button"
+        onClick={() => setOpen(true)}
+      >
+        <Download size={16} />
+        <span className="sr-only">Download PDF</span>
+      </button>
       {open && <ReportDialog {...props} close={() => setOpen(false)} />}
     </>
   );

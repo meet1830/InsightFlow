@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useEffectEvent } from "react";
 import { Button } from "@/components/ui/button";
 
 type Member = {
@@ -111,10 +111,14 @@ export function Team({
     }
   }
 
+  const load = useEffectEvent(refresh);
+  useEffect(() => {
+    void load();
+  }, []);
   return (
-    <section className="space-y-4 border-t pt-5" aria-busy={busy}>
+    <section className="space-y-4" aria-busy={busy}>
       <Button disabled={busy} onClick={() => void refresh()}>
-        {members ? "Refresh team" : "Manage team"}
+        Refresh team
       </Button>
       {error && (
         <p role="alert" className="text-red-700">

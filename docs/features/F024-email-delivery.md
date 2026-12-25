@@ -1,6 +1,6 @@
 # F024 · Conversation improvements
 
-**Approved · 2026-12-25** · [M4 Deliver and verify](../ROADMAP.md#m4--deliver-and-verify) · R1, R4, R6
+**Done · 2026-12-25** · [M4 Deliver and verify](../ROADMAP.md#m4--deliver-and-verify) · R1, R4, R5, R6
 
 The developer reassigned F024 to project improvements. The original filename is retained for existing links. Email remains outside the portfolio release.
 
@@ -65,7 +65,7 @@ Scope is limited to this improvement. Automatic replay is excluded.
 
 The developer tested the conversation changes and confirmed they work. Part 1 accepted. The developer requested a separate commit before part 2.
 
-## 2. Full-screen workspace · Approved
+## 2. Full-screen workspace · Done
 
 **Goal.** Make the conversation the main focus from first visit. Use the supplied screenshots as layout references. Keep InsightFlow branding and the existing analysis, branching and export behavior.
 
@@ -82,9 +82,38 @@ The developer tested the conversation changes and confirmed they work. Part 1 ac
 
 ### Dependencies and choices
 
-F002 and F003.1 supply session and roles. The current client requests only openid and email. Propose requesting the Keycloak profile scope and exposing an optional display name through the existing session response. Fall back to Account for missing names. No identity binding or authorization changes. Reuse F011 glossary, F013 history, F017 progress and the tested timeline above.
+F002 and F003.1 supply session and roles. The client requests the Keycloak profile scope alongside openid and email. The session response exposes an optional display name. Fall back to Account for missing names. No identity binding or authorization changes. Reuse F011 glossary, F013 history, F017 progress and the tested timeline above.
 
 The developer approved the proposal on 2026-12-25, including profile scope, a system-aware light and dark theme switch, compact response actions, Enter to send and Shift+Enter for a newline. The full-screen design prioritizes the analysis and keeps navigation and account details within reach. Exclude unrelated ChatGPT features, new health probes and chat behavior changes.
+
+### Implementation and trade-off
+
+Part 1 is committed as `6366925`. Shell owns navigation, section visibility and theme selection. Workspace owns the draft and selected path. Keeping chat and the opened glossary mounted preserves drafts and running investigations during navigation at the cost of retaining their DOM. Team management loads for authorized administrators. Guest mode never mounts private tools.
+
+The backend reads the OIDC name or joins the given and family names for `displayName` in `GET /api/v1/me`. Existing sessions may require signing in again to receive new claims. The account ID and role checks remain unchanged. Only the appearance preference is saved in local storage. ECharts follows on-screen theme changes while PDF charts retain a white background.
+
+**Interview question.** Why is a profile claim suitable for the display name while access checks still read the active membership?
+
+### Workspace verification · 2026-12-25
+
+- Backend `./mvnw -o -B -ntp spotless:apply verify` passed 279 tests with zero skips. IdentityTest checks role flags and display name composition.
+- Frontend `npm run verify` passed type checking, ESLint, Prettier, 64 tests and the production build. Initial lint failures and a test that matched the new glossary navigation label instead of the answer heading were corrected. Vite warns about the 541.44 kB minified chart chunk.
+- Root `./scripts/smoke.sh` passed isolated Docker Compose startup, backend outage, Redis failure and recovery. This ran before the final scrolling and mobile sign-in adjustments. The final client build was verified separately.
+- Headless Chrome with synthetic API responses, 48 history entries and five chart answers at 1320 × 800 and 390 × 800 exposed an outer scroll offset on reopen. After limiting scrolling to the thread, the header stayed at y=0. Checked independent scroll offsets, jump to latest, light and dark appearance, chart contrast, drawer, profile and guest layout. `git diff --check` passed.
+- The browser check used fixtures. Live Keycloak profile claims, Gemini responses and physical mobile keyboard behavior remain manual checks.
+
+### Workspace manual checklist
+
+1. From the root run `docker compose up --build`. Visit `http://localhost:8081` signed out. Check the disabled prompt, registration link and absence of private navigation.
+2. Sign in as an analyst. Open the profile, verify name, email, account ID and roles, then dismiss with Escape. Check that only administrators see Manage team. Verify sign-out after completing the remaining steps.
+3. Open a long saved conversation. Scroll history and chat independently. Check the header, composer and account control stay in place. Jump to latest. Verify a wide table, chart, version arrows and the report dialog in both themes. Refresh to verify theme persistence.
+4. Type a draft, open Shared glossary and return via the header arrow. Confirm the draft survives. Use Shift+Enter for a newline and Enter to submit with live Gemini configured. Check cancellation and retry.
+5. Collapse the desktop drawer and try a phone-width viewport. Check navigation, the keyboard, the profile popover and closing the drawer after selection.
+6. Stop the backend with `docker compose stop backend`. Wait for the footer to report Server unavailable. Run `docker compose start backend` and retry after startup. Check for All systems operational.
+
+### Acceptance · 2026-12-25
+
+The developer accepted the full-screen redesign and requested a local commit. Both parts of F024 are complete. F025 should measure the cost of loading and rendering long conversations. The chart bundle size warning remains open.
 
 ## Archived email proposal · Deferred
 

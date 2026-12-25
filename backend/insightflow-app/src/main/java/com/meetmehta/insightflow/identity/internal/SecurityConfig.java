@@ -50,7 +50,7 @@ class SecurityConfig {
             .providerConfigurationMetadata(
                 Map.of("end_session_endpoint", issuer + protocol + "logout"))
             .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-            .scope("openid", "email")
+            .scope("openid", "email", "profile")
             .redirectUri(origin + "/login/oauth2/code/keycloak")
             .issuerUri(issuer)
             .authorizationUri(issuer + protocol + "auth")

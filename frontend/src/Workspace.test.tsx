@@ -201,7 +201,9 @@ it.each(["TABLE", "DEFINITION"])(
       }),
     );
     ask();
-    expect(await screen.findByText("Shared glossary")).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { name: "Shared glossary" }),
+    ).toBeVisible();
     expect(screen.getByText("Revenue")).toBeVisible();
     expect(screen.getByText(definition)).toBeVisible();
     expect(Boolean(screen.queryByRole("table"))).toBe(type === "TABLE");
@@ -245,7 +247,7 @@ it("pages private history, retries without losing evidence and refreshes after s
     );
   vi.stubGlobal("fetch", fetch);
   render(<Workspace csrfToken="token" onExpired={vi.fn()} />);
-  fireEvent.click(await screen.findByText(/Time unavailable/));
+  fireEvent.click(await screen.findByTitle(/Time unavailable/));
   expect(await screen.findByRole("table")).toBeVisible();
   expect(location.search).toBe("?answer=saved");
   fireEvent.click(screen.getByText("Load older"));
@@ -903,7 +905,7 @@ it("reopens a saved branch, edits an ancestor and restores the latest continuati
     target: { value: "Different region" },
   });
   fireEvent.click(screen.getByText("Save and run"));
-  await screen.findByText("Different region");
+  await screen.findByRole("heading", { level: 3, name: "Different region" });
   expect(screen.queryByText("Quarterly")).toBeNull();
   expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
     expectedVersion: 3,
@@ -912,7 +914,9 @@ it("reopens a saved branch, edits an ancestor and restores the latest continuati
   });
   fireEvent.click(screen.getByLabelText("Previous version"));
   await screen.findByText("Quarterly");
-  expect(screen.getByText(root.question)).toBeVisible();
+  expect(
+    screen.getByRole("heading", { level: 3, name: root.question }),
+  ).toBeVisible();
   fireEvent.click(screen.getAllByLabelText("Previous version")[1]);
   await screen.findByText("Monthly");
   expect(screen.queryByText("Quarterly")).toBeNull();
@@ -954,4 +958,16 @@ it("clears saved answers when access expires while loading branch metadata", asy
   await waitFor(() => expect(expire).toHaveBeenCalledOnce());
   expect(screen.queryByRole("table")).toBeNull();
   expect(location.search).toBe("");
+});
+
+it("submits a question with Enter and leaves Shift+Enter for a newline", async () => {
+  const { fetch } = open();
+  fetch.mockResolvedValueOnce(Response.json(answer));
+  const field = screen.getByLabelText("Ask a question");
+  fireEvent.change(field, { target: { value: answer.question } });
+  fireEvent.keyDown(field, { key: "Enter", shiftKey: true });
+  expect(fetch).not.toHaveBeenCalled();
+  fireEvent.keyDown(field, { key: "Enter" });
+  await screen.findByRole("table");
+  expect(fetch).toHaveBeenCalledOnce();
 });

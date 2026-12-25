@@ -109,7 +109,7 @@ Start with one Spring Boot application organized by responsibility, one React an
 | Area | Starting point for feature discussions |
 | --- | --- |
 | Backend | Java, Maven, Spring Boot MVC, Spring AI, Spring Security, Spring Data JPA for application entities, Spring JDBC for analytics, Flyway migrations |
-| UI | React, TypeScript and Apache ECharts. Sign-in, workspace with private history and report actions, shared glossary and user administration |
+| UI | React, TypeScript and Apache ECharts. Full-screen workspace with independently scrolling private history and chat, report actions, shared glossary, user administration and system-aware light and dark themes |
 | Boundaries | Versioned REST and SSE, consistent error responses, server-side ownership checks, typed model responses, versioned prompts and a replaceable model gateway |
 | Delivery | Docker Compose for reproducible local demos, GitHub Actions CI, JUnit, Mockito, Testcontainers and browser tests |
 | Operations | Actuator health checks, Micrometer, structured logs with correlation IDs, external secrets and bounded connection pools |
@@ -127,6 +127,8 @@ Keep the investigation in ordinary Java steps with explicit outcomes. Use HTTP f
 | Scale | Run concurrent short lookups and long investigations. Record workload, hardware, model mode, throughput, p50/p95 latency, errors and pool usage. Set capacity targets from expected demand and observed results. |
 
 Use deterministic model fixtures in CI, real PostgreSQL integration tests and browser tests across the full workflow. Evaluate live model quality separately with unseen questions. For each milestone, document the request path, one engineering trade-off, a reproducible failure experiment and an interview question.
+
+**F024 workspace.** Show the disabled new conversation screen to guests. Keep the header, profile control, follow-up composer and compact health footer available while scrolling. Request the Keycloak profile scope to display a name in the drawer. Use the account popover for email, ID, roles and sign-out. Keep names separate from authorization.
 
 **Approved F002 identity design.** Use Keycloak OpenID Connect with Spring Security and a server-side session that expires after 30 idle minutes. Use a confidential Spring Boot BFF with S256 PKCE and Redis-backed Spring Session. Sign-out ends both application and Keycloak sessions. Require fresh login after expiry and fail closed on Redis outage. Bootstrap the first administrator from configuration. Store memberships and independent role grants in application PostgreSQL with Flyway and Spring Data JPA. See [F002](features/F002-identity-and-private-access.md) for identity binding and access checks.
 

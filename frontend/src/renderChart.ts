@@ -32,12 +32,23 @@ export function renderChart(
       onFailure();
     }
   });
+  function paint() {
+    plot.setOption(
+      options(kind, points, document.documentElement.dataset.theme === "dark"),
+    );
+  }
+  const theme = new MutationObserver(paint);
   const dispose = () => {
+    theme.disconnect();
     observer.disconnect();
     plot.dispose();
   };
   try {
-    plot.setOption(options(kind, points));
+    paint();
+    theme.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
     observer.observe(element);
     return dispose;
   } catch (error) {
@@ -49,16 +60,28 @@ export function renderChart(
 function options(
   kind: "LINE" | "BAR",
   points: { label: string | null; exact: string | null }[],
+  dark = false,
 ) {
+  const label = dark ? "#c2d2cd" : "#495b59";
   return {
     animation: false,
     grid: { left: 12, right: 18, top: 30, bottom: 12, containLabel: true },
     xAxis: {
       type: "category",
       data: points.map((p) => p.label),
-      axisLabel: { hideOverlap: true, width: 90, overflow: "truncate" },
+      axisLabel: {
+        color: label,
+        hideOverlap: true,
+        width: 90,
+        overflow: "truncate",
+      },
     },
-    yAxis: { type: "value", scale: false },
+    yAxis: {
+      type: "value",
+      scale: false,
+      axisLabel: { color: label },
+      splitLine: { lineStyle: { color: dark ? "#364340" : "#e3ebe8" } },
+    },
     tooltip: {
       trigger: "axis",
       confine: true,
@@ -72,7 +95,8 @@ function options(
     series: [
       {
         type: kind === "LINE" ? "line" : "bar",
-        color: "#0f766e",
+        color: dark ? "#60ceb2" : "#0f766e",
+        itemStyle: { borderRadius: kind === "BAR" ? [4, 4, 0, 0] : 0 },
         barMaxWidth: 50,
         data: points.map((p) => Number(p.exact)),
       },

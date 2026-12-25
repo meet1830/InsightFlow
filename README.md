@@ -12,6 +12,8 @@ docker compose up --build
 
 Open [InsightFlow](http://localhost:8081) using **localhost** so the registered redirect and session cookie match. Select **Sign in or create account**, then **Register** in Keycloak. Use a new sample address such as `visitor42@example.test`, synthetic profile details and a unique password. There is no inbox verification or password recovery in this demo. Team administrators can see the address. Successful registration grants analyst access immediately.
 
+The workspace opens on a new conversation. Press Enter to send and Shift+Enter for a new line. The header toggles navigation and offers **System**, **Light** and **Dark** appearance. Open your name at the bottom of the drawer for profile details and sign-out. Existing sessions without a display name show **Account** until a fresh login supplies a name. See the [workspace walkthrough](docs/features/F024-email-delivery.md#workspace-manual-checklist).
+
 In a separate browser profile, sign in as `admin@example.test` with the local demo password `demo-only`. Open **Manage team**. Confirm the visitor's account ID before choosing **Make admin**. Refresh the visitor's window to see the new capability. **Remove admin access** preserves analyst access. **Remove** blocks that account, including future sign-ins. Use a disposable account for removal. See the [F003.1 checklist](docs/features/F003.1-public-registration-and-admin-promotion.md#manual-checklist).
 
 The bootstrap administrator has management access only and stays hidden in team lists. On a fresh setup, the other local fixtures (`analyst`, `both`, `outside` and `unverified` at `example.test`) start as analysts on first sign-in with `demo-only`. New registrations use their chosen password.
@@ -26,8 +28,8 @@ Compose publishes the web app on 8081, Keycloak on 18080, Redis on 16379 and Pos
 
 Try an outage in a second terminal.
 
-1. Run `docker compose stop backend`. Select **Check now** or wait for the next 15-second poll. The page stays open and shows **Unavailable**.
-2. Run `docker compose start backend`. Select **Retry** after startup. Expect **Available** again.
+1. Run `docker compose stop backend`. Wait for the next 15-second poll. The footer shows **Server unavailable**.
+2. Run `docker compose start backend`. Select **Retry** after startup. Expect **All systems operational** again. This pill tracks backend health and does not test Gemini.
 3. Run `curl -i http://127.0.0.1:8081/api/missing`. Expect HTTP 404 and a Problem Details body. Match its `requestId` to the `X-Request-Id` header and the JSON entry in `docker compose logs backend`.
 4. Sign in, then run `docker compose stop redis`. Refresh the page. The session check should report an error and the API should return 503. Run `docker compose start redis` and check again. Demo Redis is ephemeral, so sign in again after it restarts.
 5. Run `docker compose down` to stop the demo.

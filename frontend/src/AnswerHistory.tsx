@@ -87,36 +87,35 @@ export function AnswerHistory({
   }, [request, onExpired]);
 
   return (
-    <section aria-label="Private history" className="space-y-3">
-      <ul className="max-h-52 md:max-h-[60vh] divide-y divide-slate-200 overflow-auto">
+    <section aria-label="Private history" className="recent">
+      <ul>
         {items.map((item) => (
           <li key={item.id}>
             <button
               aria-current={selected === item.id}
               disabled={disabled}
               onClick={() => onOpen(item.id)}
-              className="aria-current:bg-blue-50 w-full cursor-pointer rounded-lg px-3 py-2 text-left hover:bg-slate-50 disabled:opacity-60"
-            >
-              <span className="block break-words font-medium text-primary">
-                {item.question}
-              </span>
-              <span className="text-xs text-slate-600">
-                {item.state &&
-                [
-                  "QUEUED",
-                  "RUNNING",
-                  "CANCELLING",
-                  "CANCELLED",
-                  "TIMED_OUT",
-                  "INTERRUPTED",
-                ].includes(item.state)
-                  ? item.state.toLowerCase().replace("_", " ")
-                  : labels[item.type]}{" "}
-                ·{" "}
-                {item.savedAt
+              title={
+                item.question +
+                " · " +
+                (item.state || labels[item.type]) +
+                " · " +
+                (item.savedAt
                   ? new Date(item.savedAt).toLocaleString()
-                  : "Time unavailable"}
-              </span>
+                  : "Time unavailable")
+              }
+              className="nav-row"
+            >
+              <span className="truncate">{item.question}</span>
+              {item.state &&
+                ["RUNNING", "QUEUED", "CANCELLING"].includes(item.state) && (
+                  <span
+                    className="ml-auto animate-pulse text-primary"
+                    aria-label={item.state}
+                  >
+                    ●
+                  </span>
+                )}
             </button>
           </li>
         ))}

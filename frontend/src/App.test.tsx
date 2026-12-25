@@ -17,7 +17,7 @@ it("checks the proxy and recovers on retry", async () => {
   expect(screen.getByRole("status")).toHaveTextContent("Checking");
   expect(request).toHaveBeenCalledWith("/api/health", expect.anything());
   fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
-  expect(await screen.findByText("Available")).toBeVisible();
+  expect(await screen.findByText("All systems operational")).toBeVisible();
 });
 it.each([
   new Response("<html>"),
@@ -26,5 +26,5 @@ it.each([
 ])("rejects invalid or unhealthy responses", async (response) => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
   render(<Health />);
-  expect(await screen.findByText("Unavailable")).toBeVisible();
+  expect(await screen.findByText("Server unavailable")).toBeVisible();
 });

@@ -7,13 +7,13 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 | Item | Status |
 | --- | --- |
 | Milestone | M4 · Deliver and verify |
-| Completed | M1 · Ask and verify (F001–F010, including F003.1), M2 · Explain and remember (F011–F016) and M3 · Investigate and revise (F017–F022), plus F023 in M4 |
-| Active feature | [F024 Conversation improvements](features/F024-email-delivery.md) · Approved |
+| Completed | M1 · Ask and verify (F001–F010, including F003.1), M2 · Explain and remember (F011–F016) and M3 · Investigate and revise (F017–F022), plus F023 and F024 in M4 |
+| Next feature | F025 Reliability and capacity · Backlog |
 | Pending decisions | None |
-| Pending manual testing | None. Developer confirmed the F024 timeline works. |
+| Pending manual testing | None |
 | Blockers | None known |
 
-**Next action.** Implement the approved F024 full-screen workspace, themes and profile. Part 1 passed 279 backend tests, 60 frontend tests, Compose smoke and developer testing.
+**Next action.** Discuss F025 Reliability and capacity when requested. Include long conversation rendering and report downloads in the capacity discussion.
 
 **Scope change · 2026-12-25.** The developer reassigned F024. Email remains deferred for a future internal or enterprise deployment.
 
@@ -66,6 +66,7 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 ### M4 · Deliver and verify
 
 - [F023 Report download](features/F023-report-download.md) — Accepted on 2026-12-25. Browser PDF export of selected saved responses with shared content filters, complete tables and charts.
+- [F024 Conversation improvements](features/F024-email-delivery.md) — Accepted on 2026-12-25. Branching history, per-question versions and the full-screen workspace with responsive navigation and themes.
 
 ## Tracker maintenance
 

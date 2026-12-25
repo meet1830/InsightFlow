@@ -68,6 +68,8 @@ class IdentityTest extends DatabaseTest {
             .subject(subject)
             .claim("email", name + "@example.test")
             .claim("email_verified", verified)
+            .claim("given_name", "Demo")
+            .claim("family_name", "Analyst")
             .build();
     return new DefaultOidcUser(List.of(), token);
   }
@@ -96,6 +98,7 @@ class IdentityTest extends DatabaseTest {
     else assertThatThrownBy(access::requireAnalyst).isInstanceOf(AccessDeniedException.class);
     mvc.perform(get("/api/v1/me").with(oidcLogin().oidcUser(user)))
         .andExpect(status().isOk())
+        .andExpect(jsonPath("$.displayName").value("Demo Analyst"))
         .andExpect(jsonPath("$.administrator").value(administrator))
         .andExpect(jsonPath("$.analyst").value(analyst))
         .andExpect(jsonPath("$.csrfToken").isNotEmpty());
