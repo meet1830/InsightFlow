@@ -505,6 +505,139 @@ class QuestionApiTest extends DatabaseTest {
   }
 
   @Test
+  void replyUsesThePrivateSavedRowAndRetryReusesTheSameParent() throws Exception {
+    reply(
+        LATEST.replace(
+            "{\"type\":\"SQL\"",
+            "{\"updates\":[{\"field\":\"limit\",\"value\":\"5\"}],\"type\":\"SQL\""));
+    var first = json.readTree(ask().andReturn().getResponse().getContentAsString());
+    String url = PATH + "/" + first.path("id").asString();
+    String body = "{\"expectedVersion\":1,\"reply\":\"Investigate the second row\"}";
+    clearInvocations(gateway);
+    revise(url, login("bob", "bob"), body).andExpect(status().isNotFound());
+    revise(url, owner, "{\"expectedVersion\":1,\"reply\":\"x\",\"question\":\"y\"}")
+        .andExpect(status().isBadRequest());
+    verifyNoInteractions(gateway);
+    reply(LATEST);
+    revise(url, owner, body)
+        .andExpect(jsonPath("$.type").value("TABLE"))
+        .andExpect(jsonPath("$.changes[0]").isString())
+        .andExpect(jsonPath("$.memory").doesNotExist());
+    revise(url, owner, body).andExpect(status().isConflict());
+    revise(url, owner, "{\"expectedVersion\":2}").andExpect(jsonPath("$.type").value("TABLE"));
+    var inputs = org.mockito.ArgumentCaptor.forClass(String.class);
+    verify(gateway, times(2)).generate(any(), inputs.capture());
+    for (String input : inputs.getAllValues()) {
+      var context = json.readTree(input).path("conversation");
+      assertThat(context.path("scope").path("limit").asString()).isEqualTo("5");
+      assertThat(context.path("selectedRows").path("2")).isEqualTo(first.path("rows").get(1));
+      assertThat(context.path("selectedRows").size()).isOne();
+    }
+    clearInvocations(gateway);
+    revise(url, owner, "{\"expectedVersion\":3,\"reply\":\"Show row 99\"}")
+        .andExpect(jsonPath("$.type").value("CLARIFICATION"));
+    verifyNoInteractions(gateway);
+  }
+
+  @Test
+  void clarificationCarriesScopeAndReplyChangesOnlyTheRequestedFilter() throws Exception {
+    reply(
+        """
+    {"type":"CLARIFICATION","question":"Which region?","updates":[{"field":"period","value":"2025"}]}
+    """);
+    var first =
+        json.readTree(ask("Orders for 2025").andReturn().getResponse().getContentAsString());
+    String url = PATH + "/" + first.path("id").asString();
+    clearInvocations(gateway);
+    reply(
+        LATEST.replace(
+            "{\"type\":\"SQL\"",
+            "{\"updates\":[{\"field\":\"filter.region\",\"value\":\"Gujarat\"}],\"type\":\"SQL\""));
+    revise(url, owner, "{\"expectedVersion\":1,\"reply\":\"Gujarat\"}")
+        .andExpect(jsonPath("$.changes[0]").value("filter.region · Gujarat"));
+    verify(gateway).generate(any(), contains("Which region?"));
+    clearInvocations(gateway);
+    reply(LATEST);
+    revise(url, owner, "{\"expectedVersion\":2,\"reply\":\"Show the top five\"}")
+        .andExpect(jsonPath("$.type").value("TABLE"));
+    verify(gateway)
+        .generate(
+            any(),
+            argThat(
+                input ->
+                    input.contains("2025")
+                        && input.contains("filter.region")
+                        && !input.contains("Which region?")));
+    clearInvocations(gateway);
+    revise(url, owner, "{\"expectedVersion\":3,\"question\":\"Start over\"}")
+        .andExpect(jsonPath("$.type").value("TABLE"));
+    verify(gateway).generate(any(), argThat(input -> !input.contains("filter.region")));
+  }
+
+  @Test
+  void explainsSavedSqlWithoutExecutingAnotherQueryAndKeepsTheOriginalTarget() throws Exception {
+    reply(LATEST);
+    var first = json.readTree(ask().andReturn().getResponse().getContentAsString());
+    String url = PATH + "/" + first.path("id").asString();
+    clearInvocations(gateway);
+    reply(
+        """
+    {"type":"EXPLANATION","explanation":"Orders are sorted by placement time."}
+    """);
+    revise(
+            url,
+            owner,
+            json.writeValueAsString(Map.of("expectedVersion", 1, "reply", "Explain the SQL")))
+        .andExpect(jsonPath("$.type").value("EXPLANATION"))
+        .andExpect(jsonPath("$.detail").value("Orders are sorted by placement time."))
+        .andExpect(jsonPath("$.sql").doesNotExist());
+    verify(gateway).generate(any(), contains("savedSql"));
+    clearInvocations(gateway);
+    reply(LATEST);
+    revise(
+            url,
+            owner,
+            json.writeValueAsString(Map.of("expectedVersion", 2, "reply", "Investigate row 2")))
+        .andExpect(jsonPath("$.type").value("TABLE"));
+    verify(gateway).generate(any(), contains("selectedRows"));
+  }
+
+  @Test
+  void failedReplyRetriesItsOwnClarificationAcrossIndependentConversations() throws Exception {
+    reply(
+        """
+      {"type":"CLARIFICATION","question":"Which order date?"}
+      """);
+    var first = json.readTree(ask("Orders").andReturn().getResponse().getContentAsString());
+    String url = PATH + "/" + first.path("id").asString();
+    reply(
+        """
+      {"type":"CLARIFICATION","question":"Which store?"}
+      """);
+    ask("Stores");
+    doReturn(new ModelGateway.Failure<>(ModelGateway.Reason.TIMEOUT, null))
+        .when(gateway)
+        .generate(any(), anyString());
+    revise(
+            url,
+            owner,
+            json.writeValueAsString(Map.of("expectedVersion", 1, "reply", "Placement time")))
+        .andExpect(jsonPath("$.type").value("FAILED"));
+    clearInvocations(gateway);
+    reply(LATEST);
+    revise(url, owner, json.writeValueAsString(Map.of("expectedVersion", 2)))
+        .andExpect(jsonPath("$.type").value("TABLE"));
+    verify(gateway)
+        .generate(
+            any(),
+            argThat(
+                input ->
+                    input.contains("Which order date?")
+                        && input.contains("Placement time")
+                        && !input.contains("Which store?")));
+  }
+
+  @Test
   void retryAndEditKeepOneConversationWithPrivateImmutableVersions() throws Exception {
     reply(LATEST);
     var first = ask().andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -875,6 +1008,18 @@ class QuestionApiTest extends DatabaseTest {
             .andExpect(jsonPath("$.parameters[0].value").value("75000"))
             .andExpect(jsonPath("$.definitions[0].version").value(1))
             .andExpect(jsonPath("$.rows[*][1]", org.hamcrest.Matchers.contains("1", "1")));
+        db.update(
+            "UPDATE glossary_term SET definition='Spend at least 55000', version=version+1 WHERE term='Premium customer'");
+        revise(
+                PATH + "/" + json.readTree(first).path("id").asString(),
+                owner,
+                json.writeValueAsString(
+                    Map.of("expectedVersion", 2, "reply", "Compare those years again")))
+            .andExpect(jsonPath("$.definitions[0].version").value(2))
+            .andExpect(
+                jsonPath("$.changes[0]")
+                    .value("Updated definition · Premium customer · Spend at least 55000"))
+            .andExpect(jsonPath("$.rows[*][1]", org.hamcrest.Matchers.contains("2", "2")));
       } finally {
         admin.execute("DROP TABLE customer_spend");
       }
@@ -883,7 +1028,7 @@ class QuestionApiTest extends DatabaseTest {
               get(PATH + "/" + json.readTree(first).path("id").asString())
                   .param("version", "1")
                   .with(owner))
-          .andExpect(content().json(first.replace("\"latestVersion\":1", "\"latestVersion\":2")));
+          .andExpect(content().json(first.replace("\"latestVersion\":1", "\"latestVersion\":3")));
       verifyNoInteractions(gateway);
     }
   }
@@ -1037,7 +1182,7 @@ class QuestionApiTest extends DatabaseTest {
     doAnswer(
             call -> {
               ModelGateway.Prompt<?> prompt = call.getArgument(0);
-              if (stage.equals("REVIEWING_1") && prompt.version().equals("sql-generation-v12"))
+              if (stage.equals("REVIEWING_1") && prompt.version().equals("sql-generation-v13"))
                 return new ModelGateway.Success<>(
                     json.readValue(check(COUNT, 0), prompt.type()), null);
               if (stage.equals("CORRECTING") && !prompt.version().equals("sql-correction-v2"))

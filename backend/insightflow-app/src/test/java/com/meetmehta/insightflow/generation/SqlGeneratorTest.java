@@ -52,7 +52,7 @@ class SqlGeneratorTest extends GeminiFixture {
     var candidate = (Candidate) generator.generate("Latest five orders");
     assertThat(candidate.sql()).endsWith("ORDER BY placed_at DESC, id DESC LIMIT ?");
     assertThat(candidate.parameters()).containsExactly(new Parameter(Parameter.Type.INTEGER, 5));
-    assertThat(candidate.metadata().version()).isEqualTo("sql-generation-v12");
+    assertThat(candidate.metadata().version()).isEqualTo("sql-generation-v13");
     assertThat(request)
         .contains("Latest five orders", "sentinel-comment", "orders_pkey", "timestamptz");
     var json = new tools.jackson.databind.json.JsonMapper();
@@ -68,7 +68,7 @@ class SqlGeneratorTest extends GeminiFixture {
             "allowedValues",
             "No glossary matches",
             "Omit question",
-            "CLARIFICATION: only type and question",
+            "CLARIFICATION: besides updates only type and question",
             "zero guards",
             ":state")
         .doesNotContain("Apply relevant definitions", "Maharashtra", "captured");
@@ -357,7 +357,7 @@ class SqlGeneratorTest extends GeminiFixture {
   private void failsOnce(Reason reason) {
     var failure = (ModelFailure) generator.generate("Latest orders");
     assertThat(failure.reason()).isEqualTo(reason);
-    assertThat(failure.metadata().version()).isEqualTo("sql-generation-v12");
+    assertThat(failure.metadata().version()).isEqualTo("sql-generation-v13");
     assertThat(calls.get()).isOne();
   }
 

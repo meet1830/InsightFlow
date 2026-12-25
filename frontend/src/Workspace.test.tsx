@@ -582,11 +582,12 @@ it("reconnects via a protected read and cancels only on explicit request", async
     );
   ask();
   await screen.findByText("Waiting for a worker");
+  await waitFor(() => expect(events).toHaveLength(1));
   act(() => events[0].onerror?.());
   expect(
     await screen.findByText("Checking the query", {}, { timeout: 3500 }),
   ).toBeVisible();
-  expect(events).toHaveLength(2);
+  await waitFor(() => expect(events).toHaveLength(2));
   expect(fetch.mock.calls[1][1].method).toBeUndefined();
   fireEvent.click(screen.getByText("Cancel investigation"));
   expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -794,4 +795,77 @@ it("distinguishes an invalid model review from missing evidence", async () => {
   expect(await screen.findByText(/invalid review/)).toBeVisible();
   expect(screen.getByRole("table")).toBeVisible();
   expect(screen.queryByText(/Insufficient evidence/)).not.toBeInTheDocument();
+});
+
+it("replies to the displayed version, shows changes and keeps earlier versions read-only for replies", async () => {
+  const { fetch } = open();
+  fetch
+    .mockResolvedValueOnce(
+      Response.json({
+        ...answer,
+        type: "CLARIFICATION",
+        clarification: "Which region?",
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        ...answer,
+        question: "Gujarat",
+        version: 2,
+        latestVersion: 2,
+        changes: ["Region · Gujarat"],
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ ...answer, latestVersion: 2 }));
+  ask();
+  fireEvent.click(await screen.findByRole("button", { name: "Reply" }));
+  fireEvent.change(screen.getByLabelText("Reply to this answer"), {
+    target: { value: " Gujarat " },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
+  expect(await screen.findByText("Region · Gujarat")).toBeVisible();
+  expect(fetch).toHaveBeenLastCalledWith(
+    "/api/v1/questions/saved/versions",
+    expect.objectContaining({
+      body: JSON.stringify({ expectedVersion: 1, reply: "Gujarat" }),
+    }),
+  );
+  expect(screen.getByRole("rowheader", { name: "#1" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Previous version" }));
+  await screen.findByText(answer.question);
+  expect(screen.queryByRole("button", { name: "Reply" })).toBeNull();
+});
+
+it("keeps a stale reply draft and reopens an explanation without a result table", async () => {
+  const { fetch } = open();
+  fetch
+    .mockResolvedValueOnce(Response.json(answer))
+    .mockResolvedValueOnce(
+      Response.json({ detail: "Conversation changed." }, { status: 409 }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        id: answer.id,
+        question: "Explain the SQL",
+        version: 2,
+        latestVersion: 2,
+        type: "EXPLANATION",
+        detail: "Sorted by placement time.",
+      }),
+    );
+  ask();
+  fireEvent.click(await screen.findByRole("button", { name: "Reply" }));
+  fireEvent.change(screen.getByLabelText("Reply to this answer"), {
+    target: { value: "Explain the SQL" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send reply" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Conversation changed.",
+  );
+  expect(screen.getByLabelText("Reply to this answer")).toHaveValue(
+    "Explain the SQL",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Open latest version" }));
+  expect(await screen.findByText("Sorted by placement time.")).toBeVisible();
+  expect(screen.queryByRole("table")).toBeNull();
 });

@@ -44,7 +44,7 @@ final class Analysis {
     this.json = json;
   }
 
-  Result calculate(UUID id, String question, Investigations.Job job) {
+  Result calculate(UUID id, String question, Investigations.Job job, Turn turn) {
     var answers = new ArrayList<Answer>();
     var observations = new ArrayList<Observation>();
     var attempted = new ArrayList<Candidate>();
@@ -55,9 +55,9 @@ final class Analysis {
     // Three checks + one repair + one final decision bound generation to five calls.
     while (true) {
       var generated =
-          previous == null
-              ? generator.generate(question)
-              : generator.advance(question, previous, correction, observations);
+          generator.generate(question, previous, correction, List.copyOf(observations), turn);
+      if (generated instanceof Explanation explanation)
+        return new Notice(id, question, Kind.EXPLANATION, null, explanation.text());
       if (generated instanceof Clarification ask) {
         if (answers.isEmpty())
           return new Notice(id, question, Kind.CLARIFICATION, ask.question(), null);

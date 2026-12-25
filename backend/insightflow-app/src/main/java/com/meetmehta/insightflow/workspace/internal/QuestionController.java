@@ -31,14 +31,18 @@ class QuestionController {
   @ResponseStatus(HttpStatus.ACCEPTED)
   QuestionService.Version submit(@PathVariable UUID id, @RequestBody JsonNode body) {
     var version = body.path("expectedVersion");
+    if (version.isInt() && version.asInt() > 0 && body.size() == 2 && body.path("reply").isString())
+      return service.submit(id, version.asInt(), body.path("reply").asString(), true);
     boolean edit = body.has("question");
     if (!version.isInt()
         || version.asInt() < 1
         || body.size() != (edit ? 2 : 1)
         || (edit && !body.path("question").isString()))
       throw new QuestionService.Failure(
-          HttpStatus.BAD_REQUEST, "Supply the current version and optionally an edited question.");
-    return service.submit(id, version.asInt(), edit ? body.path("question").asString() : null);
+          HttpStatus.BAD_REQUEST,
+          "Supply the current version and optionally a reply or edited question.");
+    return service.submit(
+        id, version.asInt(), edit ? body.path("question").asString() : null, false);
   }
 
   @PostMapping("/{id}/glossary")
