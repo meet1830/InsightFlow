@@ -8,6 +8,8 @@ export type Chart = {
   reverseLine: boolean;
 };
 
+export const selectedKinds = new WeakMap<Chart, Kind>();
+
 type Evidence = {
   rows: (string | null)[][];
   columns: { label: string }[];
@@ -81,7 +83,10 @@ export function ResultChart({
                 key={type}
                 type="button"
                 aria-pressed={kind === type}
-                onClick={() => setKind(type)}
+                onClick={() => {
+                  selectedKinds.set(chart, type);
+                  setKind(type);
+                }}
                 className="cursor-pointer rounded-md px-3 py-1 text-sm text-slate-600 aria-pressed:bg-white aria-pressed:font-medium aria-pressed:text-primary aria-pressed:shadow-sm"
               >
                 {type === "LINE" ? "Line" : "Bar"}
