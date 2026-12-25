@@ -6,14 +6,14 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 
 | Item | Status |
 | --- | --- |
-| Milestone | M3 · Investigate and revise |
-| Completed | M1 · Ask and verify (F001–F010, including F003.1) and M2 · Explain and remember (F011–F016) |
-| Next feature | F022 AI evaluation · Backlog |
+| Milestone | M4 · Deliver and verify |
+| Completed | M1 · Ask and verify (F001–F010, including F003.1), M2 · Explain and remember (F011–F016) and M3 · Investigate and revise (F017–F022) |
+| Next feature | F023 Report download · Backlog |
 | Pending decisions | None |
 | Pending manual testing | None |
 | Blockers | None known |
 
-**Next action.** The developer will push F021 and merge it into main. After merge, discuss F022 AI evaluation when requested.
+**Next action.** The developer will push F022 and merge it into main. After merge, discuss F023 Report download when requested.
 
 **Retention follow-up.** F011 still physically deletes glossary terms. Plan logical removal separately to meet the database retention decision. Keep removed terms out of search and model retrieval.
 
@@ -25,7 +25,6 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 
 | Milestone | Features |
 | --- | --- |
-| [M3 Investigate and revise](ROADMAP.md#m3--investigate-and-revise) | F022 |
 | [M4 Deliver and verify](ROADMAP.md#m4--deliver-and-verify) | F023, F024, F025, F026 |
 
 ## Done
@@ -60,6 +59,7 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 - [F019 Adaptive investigation](features/F019-adaptive-investigation.md) — Accepted on 2026-12-24. Dependent checks, bounded aggregate summaries and private evidence for each step.
 - [F020 Evidence-backed findings](features/F020-evidence-backed-findings.md) — Accepted on 2026-12-24. Verified cell citations, separate hypotheses and limitations, and retained evidence after ordinary follow-up failures.
 - [F021 Conversational reanalysis](features/F021-conversational-reanalysis.md) — Accepted on 2026-12-25. Contextual replies, saved result references and fresh calculations with current glossary definitions.
+- [F022 AI evaluation](features/F022-ai-evaluation.md) — Accepted on 2026-12-25. Offline regression checks and separate live evaluation. Four live quality misses are recorded for follow-up.
 
 ## Tracker maintenance
 

@@ -118,3 +118,12 @@ Try “Give successful payments” and inspect the assumption that successful me
 [Adaptive investigation](docs/features/F019-adaptive-investigation.md#manual-checklist) can follow a premise check with two dependent checks. The synthetic demo sends Gemini compact aggregate observations (up to 10 rows, 8 columns and 4 KiB each). Large results stay in private history and Gemini can request a fresh aggregate within the remaining checks. Each SQL statement still has a 30-second limit and returns at most 10,000 rows. The whole version has 90 seconds including queue time and one shared SQL correction. Keep `analytics.synthetic` disabled for any non-demo source.
 
 [Evidence-backed findings](docs/features/F020-evidence-backed-findings.md#manual-checklist) link measured values to highlighted cells in the saved tables. Check the SQL, definitions and assumptions before relying on a comparison. A failed follow-up can leave an incomplete investigation with the earlier results intact.
+
+## AI evaluation
+
+With Java 25 and Docker running, use these commands from `backend/insightflow-app`.
+
+- `./mvnw -Dtest=AiEvaluationTest test` runs 12 offline scenarios and a separate double-counting control. Open `target/evaluation-offline.json`. Normal `verify` includes these tests.
+- To opt into live Gemini calls, export `GEMINI_API_KEY` in the shell and run `./mvnw -Dtest=AiEvaluationLiveIT test`. This consumes quota and sends only synthetic benchmark inputs. Review `target/evaluation-live.json` for all 10 verdicts. A successful build alone says nothing about live accuracy.
+
+Both commands use isolated test containers. Reports are replaced on each run of the same mode. See the [F022 scoring guide and manual checklist](docs/features/F022-ai-evaluation.md#manual-checklist).
