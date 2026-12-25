@@ -44,7 +44,7 @@ Start with one Indian e-commerce company, one relational analytics source and on
 
 ### R3 · Answer a question using generated SQL
 
-- Accept a plain-language objective, context and constraints. Proceed under defensible assumptions, show them and highlight alternatives that could change the decision. Ask before running SQL only when essential information prevents a meaningful answer. Use Edit until F021 adds conversational replies.
+- Accept a plain-language objective, context and constraints. Proceed under defensible assumptions, show them and highlight alternatives that could change the decision. Ask before running SQL only when essential information prevents a meaningful answer. Use Reply to answer a clarification or Edit to replace the request.
 - Generate SQL for detail rows, filtering, ordering, joins, grouping, aggregates, ratios, rankings and time comparisons. Bind data values where applicable. Validate every query before execution, including corrections.
 - Enforce read-only access in the database and application. Reject writes, unsupported statements and unsafe operations. Apply a **30-second timeout and 10,000 returned rows per query**. Mark truncated results and never present a partial calculation as complete.
 - Show a table for arbitrary result columns and a chart when helpful. Keep empty results distinct from zero. Let the analyst inspect SQL, dates, units, filters and calculations.
@@ -72,6 +72,8 @@ Start with one Indian e-commerce company, one relational analytics source and on
 Keep context bounded and isolated by conversation, including unanswered clarifications. Carry forward confirmed filters, measures and dates unless explicitly changed. Prevent stale replies from silently overwriting another turn. Stream useful stages and safe errors without private model reasoning. Disconnect leaves work running. Reconnect restores progress and saved results. Explicit cancellation stops outstanding work.
 
 [F020](features/F020-evidence-backed-findings.md) uses the final investigation decision to select numeric cells from eligible summaries. Resolve values and period comparisons in Java, link to the saved cells and separate hypotheses and limitations. Preserve successful checks after an ordinary follow-up query failure and identify the unverified objective. Keep denials, cancellation, timeouts and infrastructure failures on the existing hard-stop path.
+
+[F021](features/F021-conversational-reanalysis.md) uses application-managed PostgreSQL history. Resolve references across the complete preceding response, including individual rows, cells and chart points, before fresh analysis. Ask when the target is ambiguous. Bound additional model context to 8 KiB with cumulative analytical constraints, pending clarification, up to two recent analyst messages and up to three default verified findings. Select requested evidence from the saved version within that budget.
 
 ### R5 · Learn through a shared glossary
 

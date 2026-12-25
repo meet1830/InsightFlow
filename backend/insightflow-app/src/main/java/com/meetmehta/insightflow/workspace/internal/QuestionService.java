@@ -19,6 +19,8 @@ import tools.jackson.databind.ObjectMapper;
 
 @Service
 class QuestionService {
+  private final boolean synthetic;
+
   private final TransactionTemplate transactions;
   private final Access access;
   private final GlossaryWriter glossary;
@@ -34,7 +36,10 @@ class QuestionService {
       Analysis analysis,
       JdbcTemplate db,
       ObjectMapper json,
-      Investigations runs) {
+      Investigations runs,
+      @org.springframework.beans.factory.annotation.Value("${analytics.synthetic:false}")
+          boolean synthetic) {
+    this.synthetic = synthetic;
     this.runs = runs;
     this.transactions = transactions;
     this.access = access;
@@ -60,13 +65,20 @@ class QuestionService {
       int latestVersion,
       String glossaryDecision,
       Investigations.Progress progress,
-      @JsonUnwrapped Result result) {}
+      @com.fasterxml.jackson.annotation.JsonIgnore Conversation.Memory memory,
+      @JsonUnwrapped Result result) {
+    @com.fasterxml.jackson.annotation.JsonProperty("changes")
+    List<String> changes() {
+      return memory == null ? List.of() : memory.changes();
+    }
+  }
 
-  private record Attempt(UUID id, int version, String question) {}
+  private record Attempt(UUID id, int version, String question, Integer parent) {}
 
   record Binding(String type, String value) {}
 
   enum Kind {
+    EXPLANATION,
     TABLE,
     DEFINITION,
     CLARIFICATION,
@@ -138,10 +150,10 @@ class QuestionService {
   }
 
   Version ask(String question) {
-    return submit(null, 0, question);
+    return submit(null, 0, question, false);
   }
 
-  Version submit(UUID id, int expected, String question) {
+  Version submit(UUID id, int expected, String question, boolean reply) {
     long start = System.nanoTime();
     UUID owner = access.requireAnalyst();
     if (question != null && question.isBlank())
@@ -149,7 +161,7 @@ class QuestionService {
     Attempt attempt;
     try {
       // Commit the question before calling any external dependency.
-      attempt = transactions.execute(tx -> begin(owner, id, expected, question));
+      attempt = transactions.execute(tx -> begin(owner, id, expected, question, reply));
     } catch (DataAccessException e) {
       throw new Failure(
           HttpStatus.SERVICE_UNAVAILABLE, "Could not save the question. No analysis was started.");
@@ -160,22 +172,47 @@ class QuestionService {
         start,
         job -> {
           job.stage("GENERATING");
-          Result result = analysis.calculate(attempt.id(), attempt.question(), job);
+          var conversation = new Conversation(json, attempt.question());
+          if (attempt.parent() != null) {
+            var parent = read(attempt.id(), attempt.parent());
+            Integer source = parent.memory() == null ? null : parent.memory().source();
+            conversation.resume(
+                parent, source == null ? parent : read(attempt.id(), source), synthetic);
+          }
+          Result result =
+              conversation.clarification() == null
+                  ? analysis.calculate(attempt.id(), attempt.question(), job, conversation.turn())
+                  : new Notice(
+                      attempt.id(),
+                      attempt.question(),
+                      Kind.CLARIFICATION,
+                      conversation.clarification(),
+                      null);
+          String context = json.writeValueAsString(conversation.finish(result));
           if (result instanceof Answer answer)
-            finish(owner, attempt, answer.type(), json.writeValueAsString(answer), null, job);
-          else
             finish(
-                owner, attempt, Kind.CLARIFICATION, null, ((Notice) result).clarification(), job);
+                owner, attempt, answer.type(), json.writeValueAsString(answer), null, context, job);
+          else if (result instanceof Notice notice)
+            finish(
+                owner,
+                attempt,
+                notice.type(),
+                null,
+                notice.type() == Kind.EXPLANATION ? notice.detail() : notice.clarification(),
+                context,
+                job);
         });
     return new Version(
         attempt.version(),
         attempt.version(),
         null,
         new Investigations.Progress("QUEUED", null, 0),
+        null,
         new Notice(attempt.id(), attempt.question(), Kind.UNCONFIRMED, null, null));
   }
 
-  private Attempt begin(UUID owner, UUID id, int expected, String question) {
+  private Attempt begin(UUID owner, UUID id, int expected, String question, boolean reply) {
+    Integer parent = null;
     lockAnalyst(owner);
     if (id == null) {
       id = UUID.randomUUID();
@@ -185,7 +222,7 @@ class QuestionService {
           db
               .query(
                   """
-          SELECT c.id, h.version, h.question,h.run_state FROM conversation c JOIN answer_history h
+          SELECT c.id, h.version, h.question,h.run_state,h.reply_to,h.answer_type FROM conversation c JOIN answer_history h
           ON h.conversation_id=c.id AND h.version=c.latest_version
           WHERE c.id=? AND c.owner_id=?
           """,
@@ -193,7 +230,15 @@ class QuestionService {
                     if (Investigations.active(rs.getString(4)))
                       throw new Failure(
                           HttpStatus.CONFLICT, "Wait for this investigation or cancel it first.");
-                    return new Attempt(rs.getObject(1, UUID.class), rs.getInt(2), rs.getString(3));
+                    if (reply
+                        && Set.of("FAILED", "UNCONFIRMED").contains(rs.getString("answer_type")))
+                      throw new Failure(
+                          HttpStatus.CONFLICT, "Retry or edit this incomplete answer.");
+                    return new Attempt(
+                        rs.getObject(1, UUID.class),
+                        rs.getInt(2),
+                        rs.getString(3),
+                        rs.getObject("reply_to", Integer.class));
                   },
                   id,
                   owner)
@@ -203,24 +248,28 @@ class QuestionService {
       if (current.version() != expected)
         throw new Failure(
             HttpStatus.CONFLICT,
-            "This conversation changed. Reopen it before retrying or editing.");
-      if (question == null) question = current.question();
+            "This conversation changed. Reopen it before replying, retrying or editing.");
+      if (question == null) {
+        question = current.question();
+        parent = current.parent();
+      } else if (reply) parent = expected;
       db.update(
           "UPDATE conversation SET latest_version=latest_version+1 WHERE id=? AND owner_id=?",
           id,
           owner);
     }
-    var attempt = new Attempt(id, expected + 1, question.strip());
+    var attempt = new Attempt(id, expected + 1, question.strip(), parent);
     db.update(
         """
-        INSERT INTO answer_history (owner_id,answer_id,conversation_id,version,question,answer_type,run_state)
-        VALUES (?,?,?,?,?,'UNCONFIRMED','QUEUED')
+        INSERT INTO answer_history (owner_id,answer_id,conversation_id,version,question,answer_type,run_state,reply_to)
+        VALUES (?,?,?,?,?,'UNCONFIRMED','QUEUED',?)
         """,
         owner,
         expected == 0 ? id : UUID.randomUUID(),
         id,
         attempt.version(),
-        attempt.question());
+        attempt.question(),
+        parent);
     return attempt;
   }
 
@@ -263,7 +312,8 @@ class QuestionService {
                     id,
                     expected);
             if (changed != 1) throw new Failure(HttpStatus.CONFLICT, "Reopen the conversation.");
-            return new Version(expected, expected, decision.name(), current.progress(), answer);
+            return new Version(
+                expected, expected, decision.name(), current.progress(), current.memory(), answer);
           });
     } catch (GlossaryWriter.Changed conflict) {
       throw new Failure(
@@ -278,6 +328,7 @@ class QuestionService {
       Kind kind,
       String snapshot,
       String message,
+      String context,
       Investigations.Job job) {
     job.stage("SAVING");
     if (!owner.equals(access.requireAnalyst())) throw new AccessDeniedException("Access expired");
@@ -285,13 +336,14 @@ class QuestionService {
     int saved =
         db.update(
             """
-        UPDATE answer_history SET run_state='COMPLETED',stage=NULL,revision=revision+1,answer_type=?,snapshot=CAST(? AS json),message=?
+        UPDATE answer_history SET run_state='COMPLETED',stage=NULL,revision=revision+1,answer_type=?,snapshot=CAST(? AS json),message=?,conversation_context=CAST(? AS json)
         WHERE conversation_id=? AND version=? AND run_state='RUNNING'
         AND owner_id=(SELECT id FROM membership WHERE id=? AND active AND analyst FOR UPDATE)
         """,
             kind.name(),
             snapshot,
             message,
+            context,
             attempt.id(),
             attempt.version(),
             owner);
@@ -351,7 +403,7 @@ class QuestionService {
     return db
         .query(
             """
-          SELECT h.version,c.latest_version,h.question,h.answer_type,h.message,h.snapshot,h.glossary_decision,h.run_state,h.stage,h.revision
+          SELECT h.version,c.latest_version,h.question,h.answer_type,h.message,h.snapshot,h.glossary_decision,h.run_state,h.stage,h.revision,h.conversation_context
           FROM conversation c JOIN answer_history h ON h.conversation_id=c.id
           WHERE c.owner_id=? AND c.id=? AND h.version=coalesce(?,c.latest_version)
           """,
@@ -364,7 +416,7 @@ class QuestionService {
                         json.readValue(rs.getString("snapshot"), Answer.class);
                     case CLARIFICATION ->
                         new Notice(id, rs.getString("question"), type, message, null);
-                    case FAILED, UNCONFIRMED ->
+                    case FAILED, UNCONFIRMED, EXPLANATION ->
                         new Notice(id, rs.getString("question"), type, null, message);
                   };
               return new Version(
@@ -375,6 +427,10 @@ class QuestionService {
                       ? null
                       : new Investigations.Progress(
                           rs.getString("run_state"), rs.getString("stage"), rs.getLong("revision")),
+                  rs.getString("conversation_context") == null
+                      ? null
+                      : json.readValue(
+                          rs.getString("conversation_context"), Conversation.Memory.class),
                   result);
             },
             owner,

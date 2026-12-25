@@ -51,8 +51,7 @@ const stops = {
   REPEATED: "Stopped because the next query repeated an earlier check.",
   EMPTY: "No matching rows. The investigation stopped without assuming zero.",
   BUDGET: "Check limit reached. The investigation is incomplete.",
-  CLARIFICATION:
-    "Edit your question to confirm the scope or supply missing context.",
+  CLARIFICATION: "Reply to confirm the scope or supply missing context.",
 };
 type TableResult = {
   check?: { purpose: string; dependsOn?: number | null };
@@ -309,7 +308,7 @@ function Results({ answer, check }: { answer: Answer; check?: number }) {
               ))}
             </ul>
             <p className="mt-2 text-sm">
-              Edit the question to change these assumptions.
+              Reply or edit the question to change these assumptions.
             </p>
           </>
         ) : null}
@@ -334,6 +333,9 @@ function Results({ answer, check }: { answer: Answer; check?: number }) {
         >
           <thead className="bg-slate-100">
             <tr>
+              <th scope="col" className="px-3 py-2">
+                Row
+              </th>
               {answer.columns.map((column, i) => (
                 <th key={i} scope="col" className="px-4 py-3">
                   {column.label}
@@ -347,6 +349,9 @@ function Results({ answer, check }: { answer: Answer; check?: number }) {
           <tbody>
             {answer.rows.slice(start, start + pageSize).map((row, i) => (
               <tr key={i} className="border-t border-slate-100">
+                <th scope="row" className="px-3 py-2 text-slate-500">
+                  #{start + i + 1}
+                </th>
                 {row.map((cell, j) => (
                   <td
                     key={j}
@@ -408,6 +413,7 @@ function Results({ answer, check }: { answer: Answer; check?: number }) {
 }
 
 type Version = {
+  changes?: string[];
   progress?: Progress | null;
   version: number;
   latestVersion: number;
@@ -416,7 +422,7 @@ type Version = {
   | {
       id: string;
       question: string;
-      type: "FAILED" | "UNCONFIRMED" | "CLARIFICATION";
+      type: "EXPLANATION" | "FAILED" | "UNCONFIRMED" | "CLARIFICATION";
       detail?: string;
       clarification?: string;
     }
@@ -425,6 +431,9 @@ type Version = {
 function validVersion(data: Version): boolean {
   if (
     typeof data?.id !== "string" ||
+    (data.changes !== undefined &&
+      (!Array.isArray(data.changes) ||
+        data.changes.some((item) => typeof item !== "string"))) ||
     typeof data.question !== "string" ||
     !Number.isInteger(data.version) ||
     !Number.isInteger(data.latestVersion) ||
@@ -432,7 +441,8 @@ function validVersion(data: Version): boolean {
     data.latestVersion < data.version
   )
     return false;
-  if (data.type === "FAILED") return typeof data.detail === "string";
+  if (data.type === "FAILED" || data.type === "EXPLANATION")
+    return typeof data.detail === "string";
   if (data.type === "CLARIFICATION")
     return typeof data.clarification === "string";
   if (data.type === "UNCONFIRMED") return true;
@@ -500,9 +510,11 @@ export function Workspace({
   const [revision, setRevision] = useState(0);
   const [question, setQuestion] = useState("");
   const [view, setView] = useState<Version>();
+  const [reply, setReply] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [conflict, setConflict] = useState(false);
   const active = useRef<AbortController | null>(null);
 
   async function request(
@@ -515,6 +527,7 @@ export function Workspace({
     active.current = controller;
     const { signal } = controller;
     setPending(true);
+    setConflict(false);
     setError("");
     try {
       const response = await fetch(url, {
@@ -541,6 +554,7 @@ export function Workspace({
       let data = await response.json();
       if (signal.aborted) return;
       if (!response.ok) {
+        setConflict(response.status === 409);
         if (submission && typeof data.conversationId === "string") {
           data = {
             type: "FAILED",
@@ -563,6 +577,7 @@ export function Workspace({
         }
       }
       if (!validVersion(data)) throw new Error();
+      setReply(null);
       setView(data);
       setQuestion(data.question);
       setEditing(false);
@@ -633,6 +648,7 @@ export function Workspace({
           disabled={pending}
           onClick={() => {
             setQuestion("");
+            setReply(null);
             setView(undefined);
             setEditing(false);
             setError("");
@@ -666,6 +682,9 @@ export function Workspace({
           <p role="alert" className="text-red-700">
             {error}
           </p>
+        )}
+        {conflict && error && view && (
+          <Button onClick={() => open(view.id)}>Open latest version</Button>
         )}
         {pending && <p role="status">Loading answer…</p>}
         {!view || editing ? (
@@ -731,6 +750,16 @@ export function Workspace({
                   </div>
                 )}
               </div>
+              {view.changes && view.changes.length > 0 && (
+                <section className="rounded-lg bg-slate-50 p-3 text-sm break-words">
+                  <h4 className="font-semibold">What changed</h4>
+                  <ul>
+                    {view.changes.map((item, i) => (
+                      <li key={i}>{item}</li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               {view.latestVersion > 1 && (
                 <div className="flex items-center gap-2 text-sm">
                   <button
@@ -752,6 +781,14 @@ export function Workspace({
                   </button>
                 </div>
               )}
+              {view.type === "EXPLANATION" && (
+                <section className="space-y-2 break-words">
+                  <h4 className="font-semibold">
+                    Explanation of the saved answer
+                  </h4>
+                  <p className="whitespace-pre-wrap">{view.detail}</p>
+                </section>
+              )}
               {view.type === "FAILED" && (
                 <p role="alert" className="text-red-700">
                   {view.detail}
@@ -759,7 +796,7 @@ export function Workspace({
               )}
               {view.type === "CLARIFICATION" && (
                 <p role="status" className="break-words">
-                  {view.clarification} Edit your question and ask again.
+                  {view.clarification}
                 </p>
               )}
               {running && (
@@ -809,6 +846,58 @@ export function Workspace({
               {(view.type === "TABLE" || view.type === "DEFINITION") && (
                 <Evidence key={view.id + view.version} answer={view} />
               )}
+              {view.version === view.latestVersion &&
+                [
+                  "TABLE",
+                  "DEFINITION",
+                  "EXPLANATION",
+                  "CLARIFICATION",
+                ].includes(view.type) &&
+                (reply === null ? (
+                  <Button onClick={() => setReply("")}>Reply</Button>
+                ) : (
+                  <form
+                    className="space-y-3 border-t pt-4"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      const text = reply.trim();
+                      if (text)
+                        void request(
+                          endpoint +
+                            "/" +
+                            encodeURIComponent(view.id) +
+                            "/versions",
+                          onExpired,
+                          {
+                            body: {
+                              expectedVersion: view.version,
+                              reply: text,
+                            },
+                            text,
+                            token: csrfToken,
+                          },
+                        );
+                    }}
+                  >
+                    <label htmlFor="reply" className="font-semibold">
+                      Reply to this answer
+                    </label>
+                    <textarea
+                      id="reply"
+                      rows={3}
+                      className="w-full rounded-lg border border-slate-300 p-3"
+                      placeholder="Try a different region or ask about row 2"
+                      value={reply}
+                      onChange={(event) => setReply(event.target.value)}
+                    />
+                    <div className="flex gap-2">
+                      <Button disabled={!reply.trim()}>Send reply</Button>
+                      <Button type="button" onClick={() => setReply(null)}>
+                        Cancel
+                      </Button>
+                    </div>
+                  </form>
+                ))}
             </>
           )
         )}

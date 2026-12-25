@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 
 const labels = {
   TABLE: "Table",
+  EXPLANATION: "Explanation",
   DEFINITION: "Definition",
   FAILED: "Failed",
   UNCONFIRMED: "Unconfirmed",
