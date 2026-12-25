@@ -31,7 +31,7 @@ Start with one Indian e-commerce company, one relational analytics source and on
 - Allow self-registration with any available valid email and a chosen password. Require no inbox verification or prior admission. Grant analyst access automatically at first authenticated login. Keep sign-out and current service-level access checks. Never give access to existing memberships or private work based solely on an email match.
 - Administrators can list users, grant or revoke administrator access while preserving analyst access, and remove accounts. Hide the bootstrap account from user lists and counts. Block removal and demotion of self or bootstrap. Removal ends access through existing sessions and future sign-ins for that identity.
 - Administration grants user management only. An administrator also needs the analyst role to analyze data. Analysts alone cannot list users.
-- All analysts can read every business table, column and row in the connected analytics database. No manual allowlist, state restriction or per-user filter initially. Shared glossary contributions survive their author’s removal. Only the owner may open a conversation, inspect its progress or results, download its reports or request delivery.
+- All analysts can read every business table, column and row in the connected analytics database. No manual allowlist, state restriction or per-user filter initially. Shared glossary contributions survive their author’s removal. Only the owner may open a conversation, inspect its progress or results, or download its reports.
 
 **Retention decision · 2026-12-22.** Preserve application database records indefinitely. Use logical removal for user-facing deletes. Account removal revokes access and retains every submitted version under its original membership. Never transfer ownership or expose retired history to administrators. Measure storage growth over time. F013 addresses answer storage. F011 still physically deletes glossary entries and needs a separate change to hide removed terms from browsing and retrieval while retaining their records.
 
@@ -57,7 +57,7 @@ Start with one Indian e-commerce company, one relational analytics source and on
 
 [F009](features/F009-bounded-execution.md) rechecks analyst access and executes only F008 validated queries. Apply the 30-second limit to the PostgreSQL statement. Read at most one extra row to detect truncation and return an immutable typed table with ordered columns. Discard partial results on failure.
 
-[F010](features/F010-question-workspace.md) connects one question to an inspectable table, executed SQL, typed bindings and model assumptions. [F013](features/F013-private-history.md) records every valid, authorized submission in application PostgreSQL before analysis. The home workspace starts blank. New conversation creates a draft. Saved questions open read-only. Retry recalculates and Edit supports cancellation or saving and running the changed question. Each operation appends a version under the same conversation ID. Only the active analyst owner may read or revise it. Preserve original evidence, clarification prompts, safe errors and unconfirmed attempts. Reject stale submissions.
+[F010](features/F010-question-workspace.md) connects one question to an inspectable table, executed SQL, typed bindings and model assumptions. [F013](features/F013-private-history.md) records every valid, authorized submission in application PostgreSQL before analysis. The home workspace starts blank. New conversation creates a draft. Saved questions open read-only. Retry recalculates and Edit supports cancellation or saving and running the changed question. Under [F024](features/F024-email-delivery.md), show consecutive questions and answers in a scrolling conversation with one composer. Reply appends a turn. Edit and Retry create versions of the selected turn under the same preceding answer. Switching versions restores their saved continuations without rerunning analysis. Only the active analyst owner may read or revise it. Preserve original evidence, clarification prompts, safe errors and unconfirmed attempts. Reject stale submissions.
 
 **Execution boundary.** Treat prompts, metadata, retrieved content and model output as untrusted. Accept only a single supported read query per step, including safe read-only CTEs where supported. Resolve referenced objects against current schema. Reject unrecognized constructs before execution. Never expose an unrestricted SQL endpoint. A model review cannot grant permission. Check join cardinality, grouping, date boundaries and denominators separately from SQL validity. For correctable errors, pass sanitized feedback, revalidate the replacement and stop on repeated failure. Never repair an access denial.
 
@@ -88,8 +88,8 @@ Learning means reusing confirmed organizational context. Examples include fiscal
 ### R6 · Deliver the findings
 
 - Produce a readable report from a completed analysis with findings, supporting tables or charts, assumptions, definitions and limitations.
-- Let the owner download it or request delivery to their own email. Show delivery status and allow recovery from failure without rerunning the analysis.
-- Export the original answer even after data or definitions change. A fresh analysis uses current data and knowledge. Generate a downloadable PDF Blob in the browser for the current, selected or all eligible responses in one conversation. Apply one set of optional section filters across the selection. By default preserve all response content, including every saved table row and available chart. Resolve recipient verification in F024 because registration does not prove inbox ownership.
+- Let the owner download the PDF without rerunning the analysis. Owners can share the file manually outside InsightFlow.
+- Export the original answer even after data or definitions change. A fresh analysis uses current data and knowledge. Generate a downloadable PDF Blob in the browser for the current, selected or all eligible responses on the visible conversation branch. Apply one set of optional section filters across the selection. By default preserve all response content, including every saved table row and available chart.
 
 ## 3. Agreed delivery order
 
@@ -100,7 +100,7 @@ The four development milestones are cumulative. Section 2 defines the required b
 | 1. Ask and verify | Project foundation, R1 and R2, plus the first R3 workflow from chat through Spring AI, SQL validation and read-only execution to a dynamic table | Sign in, submit “Latest five orders”, inspect generated SQL and rows. Discover a new column automatically. Deny a write. Remove the user during a session. | Spring Security, service boundaries, JDBC, metadata, model integration and database permissions |
 | 2. Explain and remember | R3 clarifications, assumptions, joins, calculations, charts and correctness checks, R4 private history and R5 shared knowledge | Explain the interpretation of “most ordered”, rank products, display a chart, save a definition from chat and edit it on the glossary screen. Reopen the answer privately. | Joins, aggregation, transactions, concurrent edits, retrieval and API contracts |
 | 3. Investigate and revise | R3 bounded SQL correction and the rest of R4, including dependent queries, progress, cancellation, follow-ups and AI quality evaluation | Investigate the founder's question, adapt to findings, cancel a run, then revise a completed analysis and compare periods. | Spring AI orchestration, bounded concurrency, streaming, cancellation and evaluation |
-| 4. Deliver and verify | R6 report generation and delivery, integrated failure and load tests, deployment and demo documentation | Download and email the report. Exercise failures, concurrent analysts and restart recovery. Reproduce the complete demo from a clean setup. | Durable work, idempotency, integration testing, deployment and performance diagnosis |
+| 4. Deliver and verify | R6 report generation and download, integrated failure and load tests, deployment and demo documentation | Download the PDF. Exercise failures, concurrent analysts and restart recovery. Reproduce the complete demo from a clean setup. | Durable work, idempotency, integration testing, deployment and performance diagnosis |
 
 ## 4. Engineering baseline
 
@@ -114,7 +114,7 @@ Start with one Spring Boot application organized by responsibility, one React an
 | Delivery | Docker Compose for reproducible local demos, GitHub Actions CI, JUnit, Mockito, Testcontainers and browser tests |
 | Operations | Actuator health checks, Micrometer, structured logs with correlation IDs, external secrets and bounded connection pools |
 
-Keep the investigation in ordinary Java steps with explicit outcomes. Use HTTP for actions and server-sent events for progress. Persist run state so a browser disconnect does not lose work. Start with a bounded executor and database-backed delivery status. A restart must leave interrupted runs visibly recoverable. The initial deployment shares process capacity across requests and background work, so test contention before increasing concurrency.
+Keep the investigation in ordinary Java steps with explicit outcomes. Use HTTP for actions and server-sent events for progress. Persist run state so a browser disconnect does not lose work. Start with a bounded executor. A restart must leave interrupted runs visibly recoverable. The initial deployment shares process capacity across requests and background work, so test contention before increasing concurrency.
 
 **Production practices start with the first applicable milestone.**
 
@@ -122,7 +122,7 @@ Keep the investigation in ordinary Java steps with explicit outcomes. Use HTTP f
 | --- | --- |
 | Correctness | Compare returned values against independent SQL on fixed fixtures. Include duplicate-producing joins, refunds, missing data and date boundaries. Score correct answers separately from executable SQL. |
 | Security and privacy | Test ownership through direct API requests, revoked sessions and malicious model output. Keep credentials, raw results and sensitive prompts out of logs. Establish which data the model provider may receive before using real company data. |
-| Reliability | Bound model calls, query attempts, total time, queue depth and database connections. Verify repeated failures stop, denied operations receive no retry, cancellation releases resources and delivery retries avoid duplicate sends where supported. |
+| Reliability | Bound model calls, query attempts, total time, queue depth and database connections. Verify repeated failures stop, denied operations receive no retry and cancellation releases resources. |
 | Operability | Version migrations and configuration, automate builds and tests, expose health and record per-stage latency, failures, model usage and queue saturation. Document startup, recovery and backup restoration. |
 | Scale | Run concurrent short lookups and long investigations. Record workload, hardware, model mode, throughput, p50/p95 latency, errors and pool usage. Set capacity targets from expected demand and observed results. |
 
@@ -139,6 +139,7 @@ Use deterministic model fixtures in CI, real PostgreSQL integration tests and br
 | Capability | Introduce when |
 | --- | --- |
 | Optional plan review | Analysts want to revise an investigation before it runs. |
+| Email delivery | An internal or enterprise deployment needs integrated report sharing. Revisit inbox verification then. |
 | Share a chat link or send a report to teammates | Owners need controlled collaboration and revocation. |
 | Scheduled reports and CSV export | Teams repeatedly request the same analysis or need raw results. |
 | Table and column exclusions, later per-user scope | The source contains data outside the team's access or model disclosure policy. Exclude restricted data from discovery, execution and model input before connecting such a source. |
@@ -181,13 +182,13 @@ Include two reference cases. For monthly net revenue, aggregate captures and set
 
 1. Ask for the top five products in Maharashtra. Resolve units versus distinct orders. Change the state without restating the query. Check both rankings against independent calculations.
 2. Give two datasets the same revenue decline. In one, order volume falls. In the other, order value falls. Verify that the next investigation and explanation differ. Withhold marketing data and check that causal claims are qualified.
-3. Alice uses a ₹50,000 premium customer threshold. Bob changes it to ₹75,000. Alice's next comparison automatically uses ₹75,000 for both periods. Her original download and email retain ₹50,000. Bob cannot retrieve either.
-4. Interrupt the model, exceed the row limit, cancel a query and simulate mail failure. Verify explicit outcomes, no misleading success and a usable subsequent request.
+3. Alice uses a ₹50,000 premium customer threshold. Bob changes it to ₹75,000. Alice's next comparison automatically uses ₹75,000 for both periods. Her original PDF retains ₹50,000. Bob cannot download it.
+4. Interrupt the model, exceed the row limit, cancel a query and interrupt an investigation during restart. Verify explicit outcomes, no misleading success and a usable subsequent request.
 
 Add unseen questions, direct definitions, one-off corrections, empty periods, ambiguous prompts, malicious instructions and duplicate-prone joins. Verify producer and consumer for streaming changes. Record expected actions and absence of execution on denials. Test live models separately and document dataset, sample size, prompts, model, retrieval settings, failures and timing. Grow toward 50–100 cases as coverage warrants. Publish only measured figures with conditions.
 
 ## 7. Working agreement and handoff
 
-- **Decide only when relevant.** Email provider, report format and target load remain design decisions. Do not inherit DataAgent's 1,000-row limit or ten attempts. InsightFlow specifies 10,000 rows and bounded correction.
+- **Decide only when relevant.** Choose the target load during F025. Do not inherit DataAgent's 1,000-row limit or ten attempts. InsightFlow specifies 10,000 rows and bounded correction.
 - **Working agreement.** The developer owns scope, architecture, stack and manual acceptance. Codex records decisions, implements approved work, verifies it and teaches the implementation. Follow AGENTS.md for permanent feature records, explicit design approval before coding, manual acceptance before Done and one local Conventional Commit per accepted feature. Push only on request.
 - **Portfolio handoff.** Maintain a clean-start README, architecture and sequence diagrams, API examples, a short demo, measured benchmarks and known limitations. Each feature needs setup, inputs, expected output, failure experiment, explanation, trade-off and interview question. Report passed, failed and skipped checks separately.

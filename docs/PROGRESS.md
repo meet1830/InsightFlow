@@ -8,12 +8,14 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 | --- | --- |
 | Milestone | M4 · Deliver and verify |
 | Completed | M1 · Ask and verify (F001–F010, including F003.1), M2 · Explain and remember (F011–F016) and M3 · Investigate and revise (F017–F022), plus F023 in M4 |
-| Next feature | F024 Email delivery · Backlog |
+| Active feature | [F024 Conversation improvements](features/F024-email-delivery.md) · Approved |
 | Pending decisions | None |
-| Pending manual testing | None |
+| Pending manual testing | None. Developer confirmed the F024 timeline works. |
 | Blockers | None known |
 
-**Next action.** The developer will push and merge F023. After merge, discuss F024 Email delivery when requested.
+**Next action.** Implement the approved F024 full-screen workspace, themes and profile. Part 1 passed 279 backend tests, 60 frontend tests, Compose smoke and developer testing.
+
+**Scope change · 2026-12-25.** The developer reassigned F024. Email remains deferred for a future internal or enterprise deployment.
 
 **Retention follow-up.** F011 still physically deletes glossary terms. Plan logical removal separately to meet the database retention decision. Keep removed terms out of search and model retrieval.
 
@@ -25,7 +27,7 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 
 | Milestone | Features |
 | --- | --- |
-| [M4 Deliver and verify](ROADMAP.md#m4--deliver-and-verify) | F024, F025, F026 |
+| [M4 Deliver and verify](ROADMAP.md#m4--deliver-and-verify) | F025, F026 |
 
 ## Done
 

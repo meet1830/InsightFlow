@@ -25,7 +25,7 @@ const view = {
   question: "Revenue",
   clarification: "Which year?",
 };
-function open() {
+function open(includeFailure = true) {
   const expire = vi.fn();
   const fetch = vi.fn(async (url: string) => {
     const version = Number(url.split("=")[1]);
@@ -56,7 +56,19 @@ function open() {
     .spyOn(HTMLAnchorElement.prototype, "click")
     .mockImplementation(() => {});
   vi.mocked(generateReport).mockResolvedValue(new Blob(["report"]));
-  render(<ReportDownload view={view} onExpired={expire} />);
+  render(
+    <ReportDownload
+      view={view}
+      items={[
+        { ...view, version: 1 },
+        ...(includeFailure
+          ? [{ ...view, version: 2, type: "FAILED" as const }]
+          : []),
+        view,
+      ]}
+      onExpired={expire}
+    />,
+  );
   fireEvent.click(screen.getByText("Download PDF"));
   return { expire, fetch, click };
 }
@@ -73,7 +85,7 @@ it("pins the selected versions, skips failures and applies one filter in convers
   expect(answers.map((a) => a.version)).toEqual([1, 3]);
   expect(sections).not.toContain("sql");
   expect(fetch.mock.calls.map(([url]) => url)).toEqual(
-    [1, 2, 1, 3].map((v) => "/api/v1/questions/mine?version=" + v),
+    [1, 3].map((v) => "/api/v1/questions/mine?version=" + v),
   );
 });
 it("rejects the whole conversation if one response is no longer accessible", async () => {
@@ -107,4 +119,16 @@ it("keeps the selection after a rendering failure and retries a saved read", asy
   fireEvent.click(screen.getByText("Save PDF"));
   await waitFor(() => expect(click).toHaveBeenCalledOnce());
   expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it("exports just the visible path even when the conversation has hidden siblings", async () => {
+  const { fetch, click } = open(false);
+  fireEvent.click(screen.getByLabelText("Entire conversation"));
+  expect(screen.queryByLabelText(/2. Revenue/)).toBeNull();
+  fireEvent.click(screen.getByText("Save PDF"));
+  await waitFor(() => expect(click).toHaveBeenCalledOnce());
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    "/api/v1/questions/mine?version=1",
+    "/api/v1/questions/mine?version=3",
+  ]);
 });

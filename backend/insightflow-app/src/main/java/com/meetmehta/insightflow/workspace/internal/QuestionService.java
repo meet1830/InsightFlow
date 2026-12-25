@@ -150,10 +150,10 @@ class QuestionService {
   }
 
   Version ask(String question) {
-    return submit(null, 0, question, false);
+    return submit(null, 0, 0, question, false);
   }
 
-  Version submit(UUID id, int expected, String question, boolean reply) {
+  Version submit(UUID id, int expected, int base, String question, boolean reply) {
     long start = System.nanoTime();
     UUID owner = access.requireAnalyst();
     if (question != null && question.isBlank())
@@ -161,7 +161,7 @@ class QuestionService {
     Attempt attempt;
     try {
       // Commit the question before calling any external dependency.
-      attempt = transactions.execute(tx -> begin(owner, id, expected, question, reply));
+      attempt = transactions.execute(tx -> begin(owner, id, expected, base, question, reply));
     } catch (DataAccessException e) {
       throw new Failure(
           HttpStatus.SERVICE_UNAVAILABLE, "Could not save the question. No analysis was started.");
@@ -211,19 +211,23 @@ class QuestionService {
         new Notice(attempt.id(), attempt.question(), Kind.UNCONFIRMED, null, null));
   }
 
-  private Attempt begin(UUID owner, UUID id, int expected, String question, boolean reply) {
+  private Attempt begin(
+      UUID owner, UUID id, int expected, int base, String question, boolean reply) {
     Integer parent = null;
     lockAnalyst(owner);
     if (id == null) {
       id = UUID.randomUUID();
       db.update("INSERT INTO conversation (id,owner_id,latest_version) VALUES (?,?,1)", id, owner);
     } else {
+      // The head guards against stale tabs. The selected answer determines analytical context.
       var current =
           db
               .query(
                   """
-          SELECT c.id, h.version, h.question,h.run_state,h.reply_to,h.answer_type FROM conversation c JOIN answer_history h
-          ON h.conversation_id=c.id AND h.version=c.latest_version
+          SELECT c.id, c.latest_version, h.question,head.run_state,h.reply_to,h.answer_type
+          FROM conversation c JOIN answer_history head
+          ON head.conversation_id=c.id AND head.version=c.latest_version
+          JOIN answer_history h ON h.conversation_id=c.id AND h.version=?
           WHERE c.id=? AND c.owner_id=?
           """,
                   (rs, n) -> {
@@ -240,6 +244,7 @@ class QuestionService {
                         rs.getString(3),
                         rs.getObject("reply_to", Integer.class));
                   },
+                  base,
                   id,
                   owner)
               .stream()
@@ -249,10 +254,8 @@ class QuestionService {
         throw new Failure(
             HttpStatus.CONFLICT,
             "This conversation changed. Reopen it before replying, retrying or editing.");
-      if (question == null) {
-        question = current.question();
-        parent = current.parent();
-      } else if (reply) parent = expected;
+      if (question == null) question = current.question();
+      parent = reply ? Integer.valueOf(base) : current.parent();
       db.update(
           "UPDATE conversation SET latest_version=latest_version+1 WHERE id=? AND owner_id=?",
           id,
@@ -396,6 +399,21 @@ class QuestionService {
     var summaries = items.stream().limit(PAGE_SIZE).map(Entry::summary).toList();
     return new History(
         summaries, items.size() > PAGE_SIZE ? items.get(PAGE_SIZE - 1).cursor() : null);
+  }
+
+  // Entry n-1 is the immutable parent of version n. Zero denotes a root question.
+  List<Integer> branches(UUID id) {
+    var parents =
+        db.queryForList(
+            """
+        SELECT coalesce(reply_to,0) FROM answer_history
+        WHERE conversation_id=? AND owner_id=? ORDER BY version
+        """,
+            Integer.class,
+            id,
+            access.requireAnalyst());
+    if (parents.isEmpty()) throw missing();
+    return parents;
   }
 
   Version read(UUID id, Integer version) {

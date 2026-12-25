@@ -31,18 +31,29 @@ class QuestionController {
   @ResponseStatus(HttpStatus.ACCEPTED)
   QuestionService.Version submit(@PathVariable UUID id, @RequestBody JsonNode body) {
     var version = body.path("expectedVersion");
-    if (version.isInt() && version.asInt() > 0 && body.size() == 2 && body.path("reply").isString())
-      return service.submit(id, version.asInt(), body.path("reply").asString(), true);
-    boolean edit = body.has("question");
+    var base = body.path("baseVersion");
+    boolean reply = body.has("reply");
+    var text = body.path(reply ? "reply" : "question");
     if (!version.isInt()
         || version.asInt() < 1
-        || body.size() != (edit ? 2 : 1)
-        || (edit && !body.path("question").isString()))
+        || (!base.isMissingNode()
+            && (!base.isInt() || base.asInt() < 1 || base.asInt() > version.asInt()))
+        || (!text.isMissingNode() && !text.isString())
+        || body.size() != 1 + (base.isMissingNode() ? 0 : 1) + (text.isMissingNode() ? 0 : 1))
       throw new QuestionService.Failure(
           HttpStatus.BAD_REQUEST,
-          "Supply the current version and optionally a reply or edited question.");
+          "Supply the current version, optional base version and at most one reply or edited question.");
     return service.submit(
-        id, version.asInt(), edit ? body.path("question").asString() : null, false);
+        id,
+        version.asInt(),
+        base.isMissingNode() ? version.asInt() : base.asInt(),
+        text.isMissingNode() ? null : text.asString(),
+        reply);
+  }
+
+  @GetMapping("/{id}/branches")
+  java.util.List<Integer> branches(@PathVariable UUID id) {
+    return service.branches(id);
   }
 
   @PostMapping("/{id}/glossary")

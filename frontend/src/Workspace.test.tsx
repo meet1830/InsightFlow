@@ -33,15 +33,17 @@ const answer = {
   parameters: [{ type: "TIMESTAMP", value: "2026-11-01T00:00:00+05:30" }],
   assumptions: ["<b>India time</b>"],
 };
-function withHistory(fetch: typeof window.fetch) {
+function withHistory(fetch: typeof window.fetch, parents = [0, 0, 0]) {
   return (url: string, options: RequestInit) =>
-    url === "/api/v1/questions" && !options.method
-      ? Promise.resolve(Response.json({ items: [] }))
-      : fetch(url, options);
+    url.endsWith("/branches")
+      ? Promise.resolve(Response.json(parents))
+      : url === "/api/v1/questions" && !options.method
+        ? Promise.resolve(Response.json({ items: [] }))
+        : fetch(url, options);
 }
-function open() {
+function open(parents?: number[]) {
   const fetch = vi.fn();
-  vi.stubGlobal("fetch", withHistory(fetch));
+  vi.stubGlobal("fetch", withHistory(fetch, parents));
   const expire = vi.fn();
   render(<Workspace csrfToken="token" onExpired={expire} />);
   return { fetch, expire };
@@ -127,7 +129,7 @@ it("reopens by ID, pages a preview and clears it on clarification or timeout", a
   expect(await screen.findByText(/Units or orders/)).toBeVisible();
   expect(screen.queryByRole("table")).toBeNull();
   expect(location.search).toBe("?answer=saved");
-  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.getByLabelText("Reply to this answer")).toHaveValue("");
   ask();
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Query timed out. Request ID trace",
@@ -311,7 +313,7 @@ it("retries, cancels edits, versions changes and starts a blank draft", async ()
   });
   fireEvent.click(screen.getByText("Cancel"));
   expect(fetch).toHaveBeenCalledTimes(1);
-  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.getByLabelText("Reply to this answer")).toHaveValue("");
   fireEvent.click(screen.getByText("Retry"));
   expect(await screen.findByRole("alert")).toHaveTextContent("Timed out");
   expect(screen.queryByRole("table")).toBeNull();
@@ -775,7 +777,7 @@ it("links both dates of a comparison to different rows of the same measure", asy
   expect(await screen.findByText(/captures fell from/)).toBeVisible();
   for (const cell of [earlier, current]) {
     const link = screen.getByRole("link", { name: new RegExp(cell.period) });
-    expect(link).toHaveAttribute("href", `#cell-1-${cell.row}-2`);
+    expect(link).toHaveAttribute("href", `#cell-1-1-${cell.row}-2`);
     expect(
       document.querySelector(link.getAttribute("href")!),
     ).toHaveTextContent(cell.value);
@@ -797,8 +799,8 @@ it("distinguishes an invalid model review from missing evidence", async () => {
   expect(screen.queryByText(/Insufficient evidence/)).not.toBeInTheDocument();
 });
 
-it("replies to the displayed version, shows changes and keeps earlier versions read-only for replies", async () => {
-  const { fetch } = open();
+it("appends a reply below the original clarification without adding a version arrow", async () => {
+  const { fetch } = open([0, 1]);
   fetch
     .mockResolvedValueOnce(
       Response.json({
@@ -818,7 +820,7 @@ it("replies to the displayed version, shows changes and keeps earlier versions r
     )
     .mockResolvedValueOnce(Response.json({ ...answer, latestVersion: 2 }));
   ask();
-  fireEvent.click(await screen.findByRole("button", { name: "Reply" }));
+  await screen.findByLabelText("Reply to this answer");
   fireEvent.change(screen.getByLabelText("Reply to this answer"), {
     target: { value: " Gujarat " },
   });
@@ -831,9 +833,8 @@ it("replies to the displayed version, shows changes and keeps earlier versions r
     }),
   );
   expect(screen.getByRole("rowheader", { name: "#1" })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Previous version" }));
-  await screen.findByText(answer.question);
-  expect(screen.queryByRole("button", { name: "Reply" })).toBeNull();
+  expect(screen.getByText("Which region?")).toBeVisible();
+  expect(screen.queryByLabelText("Previous version")).toBeNull();
 });
 
 it("keeps a stale reply draft and reopens an explanation without a result table", async () => {
@@ -854,7 +855,7 @@ it("keeps a stale reply draft and reopens an explanation without a result table"
       }),
     );
   ask();
-  fireEvent.click(await screen.findByRole("button", { name: "Reply" }));
+  await screen.findByLabelText("Reply to this answer");
   fireEvent.change(screen.getByLabelText("Reply to this answer"), {
     target: { value: "Explain the SQL" },
   });
@@ -868,4 +869,89 @@ it("keeps a stale reply draft and reopens an explanation without a result table"
   fireEvent.click(screen.getByRole("button", { name: "Open latest version" }));
   expect(await screen.findByText("Sorted by placement time.")).toBeVisible();
   expect(screen.queryByRole("table")).toBeNull();
+});
+
+it("reopens a saved branch, edits an ancestor and restores the latest continuation without replay", async () => {
+  history.replaceState(null, "", "/?answer=saved");
+  const fetch = vi.fn();
+  const root = { ...answer, latestVersion: 3 };
+  const monthly = { ...root, question: "Monthly", version: 2 };
+  const quarterly = { ...root, question: "Quarterly", version: 3 };
+  const replacement = {
+    ...root,
+    question: "Different region",
+    version: 4,
+    latestVersion: 4,
+  };
+  for (const item of [
+    quarterly,
+    root,
+    replacement,
+    { ...root, latestVersion: 4 },
+    { ...quarterly, latestVersion: 4 },
+    { ...monthly, latestVersion: 4 },
+  ]) {
+    fetch.mockResolvedValueOnce(Response.json(item));
+  }
+  vi.stubGlobal("fetch", withHistory(fetch, [0, 1, 1, 0]));
+  render(<Workspace csrfToken="token" onExpired={vi.fn()} />);
+  await screen.findByText("Quarterly");
+  expect(screen.getAllByRole("article")).toHaveLength(2);
+  expect(screen.getByText("2 / 2")).toBeVisible();
+  fireEvent.click(screen.getAllByText("Edit")[0]);
+  fireEvent.change(screen.getByLabelText("Edit question"), {
+    target: { value: "Different region" },
+  });
+  fireEvent.click(screen.getByText("Save and run"));
+  await screen.findByText("Different region");
+  expect(screen.queryByText("Quarterly")).toBeNull();
+  expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
+    expectedVersion: 3,
+    baseVersion: 1,
+    question: "Different region",
+  });
+  fireEvent.click(screen.getByLabelText("Previous version"));
+  await screen.findByText("Quarterly");
+  expect(screen.getByText(root.question)).toBeVisible();
+  fireEvent.click(screen.getAllByLabelText("Previous version")[1]);
+  await screen.findByText("Monthly");
+  expect(screen.queryByText("Quarterly")).toBeNull();
+  expect(
+    fetch.mock.calls.filter(([, options]) => options.method === "POST"),
+  ).toHaveLength(1);
+  fetch.mockResolvedValueOnce(
+    Response.json({ detail: "Conversation changed." }, { status: 409 }),
+  );
+  fireEvent.change(screen.getByLabelText("Reply to this answer"), {
+    target: { value: "Compare months" },
+  });
+  fireEvent.click(screen.getByText("Send reply"));
+  await screen.findByText("Conversation changed.");
+  expect(JSON.parse(fetch.mock.calls.at(-1)![1].body)).toEqual({
+    expectedVersion: 4,
+    baseVersion: 2,
+    reply: "Compare months",
+  });
+});
+
+it("clears saved answers when access expires while loading branch metadata", async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(answer))
+    .mockResolvedValueOnce(
+      Response.json({ ...answer, version: 2, latestVersion: 2 }),
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 403 }));
+  vi.stubGlobal("fetch", (url: string, options: RequestInit) =>
+    url.endsWith("/branches")
+      ? fetch(url, options)
+      : withHistory(fetch)(url, options),
+  );
+  const expire = vi.fn();
+  render(<Workspace csrfToken="token" onExpired={expire} />);
+  ask();
+  fireEvent.click(await screen.findByText("Retry"));
+  await waitFor(() => expect(expire).toHaveBeenCalledOnce());
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(location.search).toBe("");
 });

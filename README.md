@@ -107,7 +107,9 @@ Choose **New conversation** for a blank draft. Open a saved question from **Priv
 
 Questions run in the background. Reopen a saved conversation to reconnect, or select **Cancel investigation** to stop it. **Retry** creates a new version. Run one backend instance per application database. At startup it marks unfinished versions interrupted. See the [F017 walkthrough](docs/features/F017-investigation-lifecycle.md#manual-checklist) for the API, limits and restart experiment.
 
-Use **Reply** on the latest answer or clarification to keep the conversation’s scope. Try “Show the latest five orders with order IDs and placement times”, then “Show the order details for the second row”. Check the original ID against the new SQL bindings. Rows are numbered across pages. For an investigation, specify “row 2 of check 1”. See the [F021 manual checklist](docs/features/F021-conversational-reanalysis.md#manual-checklist) for stale tabs and glossary changes. **Edit** replaces the request and starts with fresh context.
+Type a follow-up below the last answer or clarification and select **Send reply**. The new exchange appears below the previous one. Try “Show the latest five orders with order IDs and placement times”, then “Show the order details for the second row”. Check the original ID against the new SQL bindings. Rows are numbered across pages. For an investigation, specify “row 2 of check 1”. See the [F021 manual checklist](docs/features/F021-conversational-reanalysis.md#manual-checklist) for stale tabs and glossary changes. **Edit** and **Retry** create versions of that question. Editing a follow-up retains the context preceding it. Editing the first question starts fresh.
+
+Use the arrows beside a question to restore its saved continuation without running another analysis. Reopening from history or a bookmark shows the most recently submitted path. See the [F024 walkthrough](docs/features/F024-email-delivery.md#manual-checklist).
 
 See the [F014 manual checklist](docs/features/F014-clarification-and-learning-in-chat.md#manual-checklist) to review assumptions and alternatives, then try a private rule. **Use once** keeps it in the saved answer. Only **Add to glossary** or **Confirm replacement** publishes the displayed wording to other analysts.
 
@@ -121,7 +123,7 @@ Try “Give successful payments” and inspect the assumption that successful me
 
 ## Download a report
 
-Open a saved answer and choose **Download PDF**. Keep the current response, select individual versions or include the entire conversation. **Customize report content** applies the same choices to every selected response. **Save PDF** exports the saved evidence in the browser, including rows beyond the visible table page. Keep downloaded files private. See the [F023 checklist](docs/features/F023-report-download.md#manual-checklist).
+Open a saved answer and choose **Download PDF**. Keep the current response, select individual responses or include the entire visible branch. Switch versions first to export a different branch. **Customize report content** applies the same choices to every selected response. **Save PDF** exports the saved evidence in the browser, including rows beyond the visible table page. Keep downloaded files private. See the [F023 checklist](docs/features/F023-report-download.md#manual-checklist).
 
 ## AI evaluation
 

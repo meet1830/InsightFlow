@@ -66,12 +66,14 @@ Complete the analyst's workflow and capture reproducible engineering evidence.
 | Feature | Requirement | Needs | Intended outcome and acceptance example |
 | --- | --- | --- | --- |
 | F023 Report download | R1, R6 | — | Export selected responses or all in one conversation as an owner-only PDF with complete saved content, including tables and charts. Change the data and glossary, then download the original report without rerunning it. |
-| F024 Email delivery | R1, R6 | F023 | Send the same report to the owner's own email, show delivery status and recover from mail failure. Test unauthorized delivery and duplicate requests with a test mail service. |
-| F025 Reliability and capacity | R1–R6 | F024 | Exercise concurrent lookups, investigations and deliveries. Simulate outages and restarts. Document recovery, resource limits, latency percentiles, throughput and the first measured bottleneck. |
+| [F024 Conversation improvements](features/F024-email-delivery.md) | R1, R4, R6 | F023 | Show follow-ups in a scrolling conversation with independent versions for each question. Switch versions to restore saved branches. Reopen a conversation and inspect earlier evidence. |
+| F025 Reliability and capacity | R1–R6 | F023 | Exercise concurrent lookups, investigations and report downloads. Simulate outages and restarts. Document recovery, resource limits, latency percentiles, throughput and the first measured bottleneck. |
 | F026 Release and portfolio | R1–R6 | F025 | Reproduce the complete workflow from a clean setup. Verify migrations, backup restoration and the release rehearsal. Supply setup steps, architecture and sequence diagrams, API examples, demo and measured results with limitations. |
 
-**Demonstrate** the complete private analysis, revision, download and email journey, including a failed delivery and recovery. Record manual acceptance before declaring the first version complete.
+**Demonstrate** the complete private analysis, revision and PDF download journey, including recovery from an interrupted investigation. Record manual acceptance before declaring the first version complete.
 
 ## After the working version
+
+Email delivery is deferred until an internal or enterprise deployment needs integrated report sharing.
 
 Use [the later product and engineering roadmap](REQUIREMENTS.md#5-good-to-have-after-the-first-release) to choose the next experiment. Redis caching, Kafka and gRPC remain explicit learning goals. Assign new feature IDs when planning that work. Preserve existing IDs and records if sequencing changes.

@@ -15,15 +15,14 @@ const labels = {
 };
 export type Section = keyof typeof labels;
 const sections = Object.keys(labels) as Section[];
-type Summary = Pick<Version, "version" | "question" | "type">;
-function eligible(item: Summary) {
+function eligible(item: Version) {
   return item.type !== "FAILED" && item.type !== "UNCONFIRMED";
 }
-type Props = { view: Version; onExpired: () => void };
+type Props = { view: Version; items: Version[]; onExpired: () => void };
 
 export function ReportDownload(props: Props) {
   const [open, setOpen] = useState(false);
-  if (!eligible(props.view) && props.view.latestVersion === 1) return null;
+  if (!props.items.some(eligible)) return null;
   return (
     <>
       <Button type="button" onClick={() => setOpen(true)}>
@@ -36,12 +35,13 @@ export function ReportDownload(props: Props) {
 
 function ReportDialog({
   view,
+  items: visible,
   onExpired,
   close,
 }: Props & { close: () => void }) {
+  const [items] = useState(visible);
   const dialog = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState("Current response");
-  const [items, setItems] = useState<Summary[]>();
   const [chosen, setChosen] = useState<number[]>(
     eligible(view) ? [view.version] : [],
   );
@@ -80,35 +80,16 @@ function ReportDialog({
       throw new Error();
     return item;
   }
-  async function choose(next: string) {
+  function choose(next: string) {
     setError("");
-    setBusy(true);
-    try {
-      let list = items;
-      if (next !== "Current response" && !list) {
-        list = [];
-        for (let version = 1; version <= view.latestVersion; version++) {
-          const { question, type } =
-            version === view.version ? view : await read(version);
-          list.push({ version, question, type });
-        }
-        setItems(list);
-      }
-      setMode(next);
-      setChosen(
-        next === "Entire conversation"
-          ? list!.filter(eligible).map((i) => i.version)
-          : eligible(view)
-            ? [view.version]
-            : [],
-      );
-    } catch {
-      setError(
-        "Could not load this conversation. Select the option again to retry.",
-      );
-    } finally {
-      setBusy(false);
-    }
+    setMode(next);
+    setChosen(
+      next === "Entire conversation"
+        ? items.filter(eligible).map((item) => item.version)
+        : eligible(view)
+          ? [view.version]
+          : [],
+    );
   }
   async function download() {
     setError("");
@@ -117,13 +98,15 @@ function ReportDialog({
       const answers: Version[] = [];
       for (const version of [...chosen].sort((a, b) => a - b)) {
         const item = await read(version);
+        const originalView = items.find(
+          (candidate) => candidate.version === version,
+        );
         if (!eligible(item)) throw new Error();
-        if (
-          item.version === view.version &&
-          item.type === "TABLE" &&
-          view.type === "TABLE"
-        ) {
-          const source = [view, ...(view.investigation?.following ?? [])];
+        if (originalView?.type === "TABLE" && item.type === "TABLE") {
+          const source = [
+            originalView,
+            ...(originalView.investigation?.following ?? []),
+          ];
           [item, ...(item.investigation?.following ?? [])].forEach(
             (table, i) => {
               const original = source[i]?.chart;
@@ -183,15 +166,18 @@ function ReportDialog({
                   mode === option &&
                   !(option === "Current response" && !eligible(view))
                 }
-                onChange={() => void choose(option)}
+                onChange={() => choose(option)}
               />{" "}
               {option}
             </label>
           ),
         )}
         {mode !== "Current response" && (
+          <p>Only responses on the visible branch are included.</p>
+        )}
+        {mode !== "Current response" && (
           <div className="max-h-48 space-y-2 overflow-auto rounded-lg bg-slate-50 p-3">
-            {items?.map((item) => (
+            {items.map((item) => (
               <label key={item.version} className="block break-words">
                 <input
                   type="checkbox"

@@ -1,3 +1,4 @@
+import { loadTimeline, type Turn } from "./timeline";
 import { ReportDownload } from "./ReportDownload";
 import {
   validVersion,
@@ -83,11 +84,11 @@ function Learning({
   );
 }
 
-function CitationLink({ cell }: { cell: Citation }) {
+function CitationLink({ cell, version }: { cell: Citation; version: number }) {
   return (
     <a
       className="font-medium text-blue-800 underline underline-offset-2"
-      href={`#cell-${cell.check}-${cell.row}-${cell.column}`}
+      href={`#cell-${version}-${cell.check}-${cell.row}-${cell.column}`}
     >
       {cell.value} {cell.period && `(${cell.period}) `}· Check {cell.check}, row{" "}
       {cell.row}
@@ -95,7 +96,13 @@ function CitationLink({ cell }: { cell: Citation }) {
   );
 }
 
-function FindingsPanel({ findings }: { findings: Findings }) {
+function FindingsPanel({
+  findings,
+  version,
+}: {
+  findings: Findings;
+  version: number;
+}) {
   return (
     <div className="space-y-3 break-words">
       {findings.measured.length > 0 && (
@@ -108,12 +115,13 @@ function FindingsPanel({ findings }: { findings: Findings }) {
                   {label}{" "}
                   {earlier ? (
                     <>
-                      {direction} from <CitationLink cell={earlier} /> to{" "}
+                      {direction} from{" "}
+                      <CitationLink version={version} cell={earlier} /> to{" "}
                     </>
                   ) : (
                     "was "
                   )}
-                  <CitationLink cell={current} />
+                  <CitationLink version={version} cell={current} />
                 </li>
               ),
             )}
@@ -136,7 +144,7 @@ function FindingsPanel({ findings }: { findings: Findings }) {
   );
 }
 
-function Evidence({ answer }: { answer: Answer }) {
+function Evidence({ answer, version }: { answer: Answer; version: number }) {
   if (answer.type === "DEFINITION" || !answer.investigation)
     return <Results answer={answer} />;
   const { stop, clarification, following, findings } = answer.investigation;
@@ -153,7 +161,7 @@ function Evidence({ answer }: { answer: Answer }) {
           stops[stop]
         )}
       </div>
-      {findings && <FindingsPanel findings={findings} />}
+      {findings && <FindingsPanel version={version} findings={findings} />}
       {[answer, ...following].map((item, index) => (
         <section key={index}>
           <h3 className="font-semibold break-words">
@@ -164,14 +172,22 @@ function Evidence({ answer }: { answer: Answer }) {
               Based on check {item.check.dependsOn}
             </p>
           )}
-          <Results answer={item} check={index + 1} />
+          <Results version={version} answer={item} check={index + 1} />
         </section>
       ))}
     </section>
   );
 }
 
-function Results({ answer, check }: { answer: Answer; check?: number }) {
+function Results({
+  answer,
+  check,
+  version,
+}: {
+  answer: Answer;
+  check?: number;
+  version?: number;
+}) {
   const [page, setPage] = useState(0);
   const glossary = answer.definitions.length > 0 && (
     <div className="rounded-lg bg-slate-50 p-4">
@@ -270,7 +286,7 @@ function Results({ answer, check }: { answer: Answer; check?: number }) {
                     key={j}
                     id={
                       check
-                        ? `cell-${check}-${start + i + 1}-${j + 1}`
+                        ? `cell-${version}-${check}-${start + i + 1}-${j + 1}`
                         : undefined
                     }
                     tabIndex={check ? -1 : undefined}
@@ -334,9 +350,13 @@ export function Workspace({
 }) {
   const [revision, setRevision] = useState(0);
   const [question, setQuestion] = useState("");
-  const [view, setView] = useState<Version>();
-  const [reply, setReply] = useState<string | null>(null);
-  const [editing, setEditing] = useState(false);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const visibleAnswers = turns.map((turn) => turn.answer);
+  const view = visibleAnswers.at(-1);
+  const [head, setHead] = useState(0);
+  const bottom = useRef<HTMLDivElement>(null);
+  const [reply, setReply] = useState("");
+  const [editing, setEditing] = useState<number>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
@@ -346,6 +366,7 @@ export function Workspace({
     url: string,
     expire: () => void,
     submission?: { body: object; text: string; token: string },
+    previous: Turn[] = [],
   ) {
     if (active.current) return;
     const controller = new AbortController();
@@ -369,8 +390,8 @@ export function Workspace({
       });
       if (signal.aborted) return;
       if (response.status === 401 || response.status === 403) {
-        setView(undefined);
-        setEditing(false);
+        setTurns([]);
+        setEditing(undefined);
         setQuestion("");
         history.replaceState(null, "", "/");
         expire();
@@ -402,12 +423,37 @@ export function Workspace({
         }
       }
       if (!validVersion(data)) throw new Error();
-      setReply(null);
-      setView(data);
+      const next = await loadTimeline(
+        endpoint + "/" + encodeURIComponent(data.id),
+        data,
+        previous,
+        signal,
+      );
+      if (signal.aborted) return;
+      setReply("");
+      setTurns(next);
+      setHead(data.latestVersion);
+      if (submission && url.endsWith("/versions"))
+        requestAnimationFrame(() =>
+          bottom.current?.scrollIntoView?.({ block: "end" }),
+        );
       setQuestion(data.question);
-      setEditing(false);
+      setEditing(undefined);
       history.replaceState(null, "", "/?answer=" + encodeURIComponent(data.id));
-    } catch {
+    } catch (failure) {
+      if (
+        !signal.aborted &&
+        failure instanceof Response &&
+        [401, 403].includes(failure.status)
+      ) {
+        setTurns([]);
+        setEditing(undefined);
+        setQuestion("");
+        setReply("");
+        history.replaceState(null, "", "/");
+        expire();
+        return;
+      }
       if (!signal.aborted)
         setError(
           submission
@@ -431,24 +477,34 @@ export function Workspace({
     };
   }, [onExpired]);
 
-  function submit(retry: boolean) {
-    const text = question.trim();
+  function submit(
+    target?: Version,
+    action: "edit" | "retry" | "reply" = "edit",
+  ) {
+    const text =
+      action === "retry"
+        ? target?.question
+        : (action === "reply" ? reply : question).trim();
     if (!text) return;
-    if (!view) history.replaceState(null, "", "/");
-    const body = view
-      ? {
-          expectedVersion: view.latestVersion,
-          ...(retry && view.version === view.latestVersion
-            ? {}
-            : { question: text }),
-        }
-      : { question: text };
+    const body = {
+      ...(target && {
+        expectedVersion: head,
+        ...(target.version !== head && { baseVersion: target.version }),
+      }),
+      ...(action === "reply"
+        ? { reply: text }
+        : action === "edit"
+          ? { question: text }
+          : {}),
+    };
+    if (!target) history.replaceState(null, "", "/");
     void request(
-      view
-        ? endpoint + "/" + encodeURIComponent(view.id) + "/versions"
+      target
+        ? endpoint + "/" + encodeURIComponent(target.id) + "/versions"
         : endpoint,
       onExpired,
       { body, text, token: csrfToken },
+      turns,
     );
   }
   function open(id: string, version?: number) {
@@ -458,13 +514,58 @@ export function Workspace({
         encodeURIComponent(id) +
         (version ? "?version=" + version : ""),
       onExpired,
+      undefined,
+      version ? turns : [],
     );
   }
+  const busy = view?.type === "UNCONFIRMED" && !!view.progress;
 
-  const running = view?.type === "UNCONFIRMED" && view.progress;
-  const path = view
-    ? endpoint + "/" + encodeURIComponent(view.id) + "/versions/" + view.version
-    : "";
+  function editor(target?: Version) {
+    return (
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit(target);
+        }}
+      >
+        <label htmlFor="question" className="block text-xl font-semibold">
+          {editing ? "Edit question" : "Ask a question"}
+        </label>
+        <textarea
+          id="question"
+          className="w-full rounded-lg border border-slate-300 p-3 focus:outline-primary"
+          rows={4}
+          placeholder="Show the latest five orders"
+          value={question}
+          disabled={pending}
+          onChange={(event) => setQuestion(event.target.value)}
+        />
+        <p className="text-sm text-slate-600">
+          Use synthetic data only. Every submitted question is saved in your
+          private history.
+        </p>
+        <div className="flex gap-2">
+          <Button disabled={pending || !question.trim()}>
+            {editing ? "Save and run" : "Ask"}
+          </Button>
+          {target && (
+            <Button
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                setEditing(undefined);
+                setQuestion(target.question);
+                setError("");
+              }}
+            >
+              Cancel
+            </Button>
+          )}
+        </div>
+      </form>
+    );
+  }
   return (
     <section className="grid min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:grid-cols-[15rem_minmax(0,1fr)]">
       <aside className="space-y-4 border-b border-slate-200 bg-slate-50 p-4 md:border-r md:border-b-0">
@@ -473,9 +574,9 @@ export function Workspace({
           disabled={pending}
           onClick={() => {
             setQuestion("");
-            setReply(null);
-            setView(undefined);
-            setEditing(false);
+            setReply("");
+            setTurns([]);
+            setEditing(undefined);
             setError("");
             history.replaceState(null, "", "/");
           }}
@@ -503,78 +604,75 @@ export function Workspace({
         />
       </aside>
       <div className="min-w-0 space-y-5 p-5 sm:p-7">
-        {error && (
-          <p role="alert" className="text-red-700">
-            {error}
-          </p>
-        )}
-        {conflict && error && view && (
-          <Button onClick={() => open(view.id)}>Open latest version</Button>
-        )}
-        {pending && <p role="status">Loading answer…</p>}
-        {!view || editing ? (
-          <form
-            className="space-y-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              submit(false);
-            }}
-          >
-            <label htmlFor="question" className="block text-xl font-semibold">
-              {editing ? "Edit question" : "Ask a question"}
-            </label>
-            <textarea
-              id="question"
-              className="w-full rounded-lg border border-slate-300 p-3 focus:outline-primary"
-              rows={4}
-              placeholder="Show the latest five orders"
-              value={question}
-              disabled={pending}
-              onChange={(event) => setQuestion(event.target.value)}
-            />
-            <p className="text-sm text-slate-600">
-              Use synthetic data only. Every submitted question is saved in your
-              private history.
-            </p>
-            <div className="flex gap-2">
-              <Button disabled={pending || !question.trim()}>
-                {editing ? "Save and run" : "Ask"}
-              </Button>
-              {view && (
-                <Button
-                  type="button"
-                  disabled={pending}
-                  onClick={() => {
-                    setEditing(false);
-                    setQuestion(view.question);
-                    setError("");
-                  }}
-                >
-                  Cancel
-                </Button>
-              )}
-            </div>
-          </form>
-        ) : (
-          !pending && (
-            <>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <h3 className="min-w-0 flex-1 basis-48 text-lg font-semibold whitespace-pre-wrap break-words">
-                  {view.question}
-                </h3>
-                {!running && (
-                  <div className="flex gap-2">
-                    <Button onClick={() => submit(true)}>
-                      <RotateCcw size={15} />
-                      Retry
-                    </Button>
-                    <Button onClick={() => setEditing(true)}>
-                      <Pencil size={15} />
-                      Edit
-                    </Button>
+        {!view && editor()}
+        {turns.map(({ answer: view, siblings }) => {
+          const position = siblings.indexOf(view.version);
+          const path =
+            endpoint +
+            "/" +
+            encodeURIComponent(view.id) +
+            "/versions/" +
+            view.version;
+          const running = view.type === "UNCONFIRMED" && view.progress;
+          return (
+            <article
+              key={path}
+              className="min-w-0 space-y-5 border-b border-slate-200 pb-6 last:border-0"
+            >
+              {editing === view.version ? (
+                editor(view)
+              ) : (
+                <div className="ml-auto w-fit max-w-[95%] space-y-2 rounded-2xl rounded-tr-sm bg-slate-100 px-5 py-3">
+                  <h3 className="font-medium whitespace-pre-wrap break-words">
+                    {view.question}
+                  </h3>
+                  <div className="flex flex-wrap items-center justify-end gap-3 text-sm text-slate-600">
+                    {siblings.length > 1 && (
+                      <>
+                        <button
+                          aria-label="Previous version"
+                          className="cursor-pointer p-1 disabled:opacity-30"
+                          disabled={
+                            pending || busy || !!editing || position === 0
+                          }
+                          onClick={() => open(view.id, siblings[position - 1])}
+                        >
+                          <ChevronLeft size={18} />
+                        </button>
+                        <span>
+                          {position + 1} / {siblings.length}
+                        </span>
+                        <button
+                          aria-label="Next version"
+                          className="cursor-pointer p-1 disabled:opacity-30"
+                          disabled={
+                            pending ||
+                            busy ||
+                            !!editing ||
+                            position === siblings.length - 1
+                          }
+                          onClick={() => open(view.id, siblings[position + 1])}
+                        >
+                          <ChevronRight size={18} />
+                        </button>
+                      </>
+                    )}
+                    {!busy && (
+                      <button
+                        disabled={pending || !!editing}
+                        className="flex cursor-pointer items-center gap-1 hover:text-primary disabled:opacity-40"
+                        onClick={() => {
+                          setQuestion(view.question);
+                          setEditing(view.version);
+                        }}
+                      >
+                        <Pencil size={14} />
+                        Edit
+                      </button>
+                    )}
                   </div>
-                )}
-              </div>
+                </div>
+              )}
               {view.changes && view.changes.length > 0 && (
                 <section className="rounded-lg bg-slate-50 p-3 text-sm break-words">
                   <h4 className="font-semibold">What changed</h4>
@@ -584,28 +682,6 @@ export function Workspace({
                     ))}
                   </ul>
                 </section>
-              )}
-              <ReportDownload key={path} view={view} onExpired={onExpired} />
-              {view.latestVersion > 1 && (
-                <div className="flex items-center gap-2 text-sm">
-                  <button
-                    aria-label="Previous version"
-                    className="cursor-pointer p-1 disabled:opacity-30"
-                    disabled={view.version === 1}
-                    onClick={() => open(view.id, view.version - 1)}
-                  >
-                    <ChevronLeft size={18} />
-                  </button>
-                  {view.version} / {view.latestVersion}
-                  <button
-                    aria-label="Next version"
-                    className="cursor-pointer p-1 disabled:opacity-30"
-                    disabled={view.version === view.latestVersion}
-                    onClick={() => open(view.id, view.version + 1)}
-                  >
-                    <ChevronRight size={18} />
-                  </button>
-                </div>
               )}
               {view.type === "EXPLANATION" && (
                 <section className="space-y-2 break-words">
@@ -651,7 +727,7 @@ export function Workspace({
               )}
               {view.type === "TABLE" && (
                 <Learning
-                  latest={view.version === view.latestVersion}
+                  latest={view.version === head}
                   answer={view}
                   decide={(decision) =>
                     void request(
@@ -670,63 +746,65 @@ export function Workspace({
                 />
               )}
               {(view.type === "TABLE" || view.type === "DEFINITION") && (
-                <Evidence key={view.id + view.version} answer={view} />
+                <Evidence version={view.version} answer={view} />
               )}
-              {view.version === view.latestVersion &&
-                [
-                  "TABLE",
-                  "DEFINITION",
-                  "EXPLANATION",
-                  "CLARIFICATION",
-                ].includes(view.type) &&
-                (reply === null ? (
-                  <Button onClick={() => setReply("")}>Reply</Button>
-                ) : (
-                  <form
-                    className="space-y-3 border-t pt-4"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const text = reply.trim();
-                      if (text)
-                        void request(
-                          endpoint +
-                            "/" +
-                            encodeURIComponent(view.id) +
-                            "/versions",
-                          onExpired,
-                          {
-                            body: {
-                              expectedVersion: view.version,
-                              reply: text,
-                            },
-                            text,
-                            token: csrfToken,
-                          },
-                        );
-                    }}
+              <div className="flex flex-wrap gap-2">
+                {!busy && (
+                  <Button
+                    disabled={pending || !!editing}
+                    onClick={() => submit(view, "retry")}
                   >
-                    <label htmlFor="reply" className="font-semibold">
-                      Reply to this answer
-                    </label>
-                    <textarea
-                      id="reply"
-                      rows={3}
-                      className="w-full rounded-lg border border-slate-300 p-3"
-                      placeholder="Try a different region or ask about row 2"
-                      value={reply}
-                      onChange={(event) => setReply(event.target.value)}
-                    />
-                    <div className="flex gap-2">
-                      <Button disabled={!reply.trim()}>Send reply</Button>
-                      <Button type="button" onClick={() => setReply(null)}>
-                        Cancel
-                      </Button>
-                    </div>
-                  </form>
-                ))}
-            </>
-          )
+                    <RotateCcw size={15} />
+                    Retry
+                  </Button>
+                )}
+                <ReportDownload
+                  view={view}
+                  items={visibleAnswers}
+                  onExpired={onExpired}
+                />
+              </div>
+            </article>
+          );
+        })}
+        {error && (
+          <p role="alert" className="text-red-700">
+            {error}
+          </p>
         )}
+        {conflict && error && view && (
+          <Button onClick={() => open(view.id)}>Open latest version</Button>
+        )}
+        {pending && <p role="status">Loading answer…</p>}
+        {view &&
+          !editing &&
+          view.type !== "UNCONFIRMED" &&
+          view.type !== "FAILED" && (
+            <form
+              className="space-y-3 rounded-2xl border border-slate-300 bg-white p-4 shadow-sm focus-within:border-primary"
+              onSubmit={(event) => {
+                event.preventDefault();
+                submit(view, "reply");
+              }}
+            >
+              <label htmlFor="reply" className="sr-only">
+                Reply to this answer
+              </label>
+              <textarea
+                id="reply"
+                rows={2}
+                className="w-full resize-y outline-none"
+                placeholder="Ask a follow-up question…"
+                value={reply}
+                disabled={pending}
+                onChange={(event) => setReply(event.target.value)}
+              />
+              <div className="flex justify-end">
+                <Button disabled={pending || !reply.trim()}>Send reply</Button>
+              </div>
+            </form>
+          )}
+        <div ref={bottom} />
       </div>
     </section>
   );
