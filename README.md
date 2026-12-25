@@ -119,6 +119,10 @@ Try “Give successful payments” and inspect the assumption that successful me
 
 [Evidence-backed findings](docs/features/F020-evidence-backed-findings.md#manual-checklist) link measured values to highlighted cells in the saved tables. Check the SQL, definitions and assumptions before relying on a comparison. A failed follow-up can leave an incomplete investigation with the earlier results intact.
 
+## Download a report
+
+Open a saved answer and choose **Download PDF**. Keep the current response, select individual versions or include the entire conversation. **Customize report content** applies the same choices to every selected response. **Save PDF** exports the saved evidence in the browser, including rows beyond the visible table page. Keep downloaded files private. See the [F023 checklist](docs/features/F023-report-download.md#manual-checklist).
+
 ## AI evaluation
 
 With Java 25 and Docker running, use these commands from `backend/insightflow-app`.

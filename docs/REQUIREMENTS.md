@@ -89,7 +89,7 @@ Learning means reusing confirmed organizational context. Examples include fiscal
 
 - Produce a readable report from a completed analysis with findings, supporting tables or charts, assumptions, definitions and limitations.
 - Let the owner download it or request delivery to their own email. Show delivery status and allow recovery from failure without rerunning the analysis.
-- Export the original answer even after data or definitions change. A fresh analysis uses current data and knowledge. PDF is proposed. Resolve recipient verification in F024 because registration does not prove inbox ownership.
+- Export the original answer even after data or definitions change. A fresh analysis uses current data and knowledge. Generate a downloadable PDF Blob in the browser for the current, selected or all eligible responses in one conversation. Apply one set of optional section filters across the selection. By default preserve all response content, including every saved table row and available chart. Resolve recipient verification in F024 because registration does not prove inbox ownership.
 
 ## 3. Agreed delivery order
 

@@ -65,7 +65,7 @@ Complete the analyst's workflow and capture reproducible engineering evidence.
 
 | Feature | Requirement | Needs | Intended outcome and acceptance example |
 | --- | --- | --- | --- |
-| F023 Report download | R1, R6 | — | Generate a readable owner-only report with findings, charts or tables, definitions and limitations. Change the data and glossary, then download the original report without rerunning it. |
+| F023 Report download | R1, R6 | — | Export selected responses or all in one conversation as an owner-only PDF with complete saved content, including tables and charts. Change the data and glossary, then download the original report without rerunning it. |
 | F024 Email delivery | R1, R6 | F023 | Send the same report to the owner's own email, show delivery status and recover from mail failure. Test unauthorized delivery and duplicate requests with a test mail service. |
 | F025 Reliability and capacity | R1–R6 | F024 | Exercise concurrent lookups, investigations and deliveries. Simulate outages and restarts. Document recovery, resource limits, latency percentiles, throughput and the first measured bottleneck. |
 | F026 Release and portfolio | R1–R6 | F025 | Reproduce the complete workflow from a clean setup. Verify migrations, backup restoration and the release rehearsal. Supply setup steps, architecture and sequence diagrams, API examples, demo and measured results with limitations. |
