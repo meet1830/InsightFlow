@@ -150,10 +150,10 @@ class QuestionService {
   }
 
   Version ask(String question) {
-    return submit(null, 0, question, false);
+    return submit(null, 0, 0, question, false);
   }
 
-  Version submit(UUID id, int expected, String question, boolean reply) {
+  Version submit(UUID id, int expected, int base, String question, boolean reply) {
     long start = System.nanoTime();
     UUID owner = access.requireAnalyst();
     if (question != null && question.isBlank())
@@ -161,7 +161,7 @@ class QuestionService {
     Attempt attempt;
     try {
       // Commit the question before calling any external dependency.
-      attempt = transactions.execute(tx -> begin(owner, id, expected, question, reply));
+      attempt = transactions.execute(tx -> begin(owner, id, expected, base, question, reply));
     } catch (DataAccessException e) {
       throw new Failure(
           HttpStatus.SERVICE_UNAVAILABLE, "Could not save the question. No analysis was started.");
@@ -211,19 +211,23 @@ class QuestionService {
         new Notice(attempt.id(), attempt.question(), Kind.UNCONFIRMED, null, null));
   }
 
-  private Attempt begin(UUID owner, UUID id, int expected, String question, boolean reply) {
+  private Attempt begin(
+      UUID owner, UUID id, int expected, int base, String question, boolean reply) {
     Integer parent = null;
     lockAnalyst(owner);
     if (id == null) {
       id = UUID.randomUUID();
       db.update("INSERT INTO conversation (id,owner_id,latest_version) VALUES (?,?,1)", id, owner);
     } else {
+      // The head guards against stale tabs. The selected answer determines analytical context.
       var current =
           db
               .query(
                   """
-          SELECT c.id, h.version, h.question,h.run_state,h.reply_to,h.answer_type FROM conversation c JOIN answer_history h
-          ON h.conversation_id=c.id AND h.version=c.latest_version
+          SELECT c.id, c.latest_version, h.question,head.run_state,h.reply_to,h.answer_type
+          FROM conversation c JOIN answer_history head
+          ON head.conversation_id=c.id AND head.version=c.latest_version
+          JOIN answer_history h ON h.conversation_id=c.id AND h.version=?
           WHERE c.id=? AND c.owner_id=?
           """,
                   (rs, n) -> {
@@ -240,6 +244,7 @@ class QuestionService {
                         rs.getString(3),
                         rs.getObject("reply_to", Integer.class));
                   },
+                  base,
                   id,
                   owner)
               .stream()
@@ -249,10 +254,8 @@ class QuestionService {
         throw new Failure(
             HttpStatus.CONFLICT,
             "This conversation changed. Reopen it before replying, retrying or editing.");
-      if (question == null) {
-        question = current.question();
-        parent = current.parent();
-      } else if (reply) parent = expected;
+      if (question == null) question = current.question();
+      parent = reply ? Integer.valueOf(base) : current.parent();
       db.update(
           "UPDATE conversation SET latest_version=latest_version+1 WHERE id=? AND owner_id=?",
           id,
@@ -354,7 +357,8 @@ class QuestionService {
     return new Failure(HttpStatus.NOT_FOUND, "Resource not found.");
   }
 
-  record Summary(UUID id, String question, Kind type, String state, Instant savedAt) {}
+  record Summary(
+      UUID id, String question, Integer matchVersion, Kind type, String state, Instant savedAt) {}
 
   private record Entry(Summary summary, UUID cursor) {}
 
@@ -362,40 +366,70 @@ class QuestionService {
 
   private static final int PAGE_SIZE = 20;
 
-  History history(UUID cursor) {
+  History history(UUID cursor, String query) {
     UUID owner = access.requireAnalyst();
     // A foreign or unknown cursor resolves to NULL and yields an empty page.
+    // Pick one matching version before paging so older matches cannot reappear.
+    String candidates =
+        query.isEmpty()
+            ? """
+        SELECT h.answer_id, h.conversation_id, h.question, h.answer_type, h.run_state, h.saved_at, h.position_id, h.version
+        FROM answer_history h JOIN conversation c ON c.id=h.conversation_id AND c.latest_version=h.version
+        WHERE h.owner_id = ?
+        """
+            : """
+        SELECT DISTINCT ON (conversation_id) answer_id, conversation_id, question, answer_type, run_state, saved_at, position_id, version
+        FROM answer_history
+        WHERE owner_id = ? AND strpos(lower(question), lower(?)) > 0
+        ORDER BY conversation_id, version DESC
+        """;
+    var args = new java.util.ArrayList<Object>();
+    args.add(owner);
+    if (!query.isEmpty()) args.add(query);
+    java.util.Collections.addAll(args, cursor, Long.MAX_VALUE, owner, cursor, PAGE_SIZE + 1);
     var items =
         db.query(
             """
-        SELECT h.answer_id, h.conversation_id, h.question, h.answer_type,h.run_state, h.saved_at
-        FROM answer_history h JOIN conversation c ON c.id=h.conversation_id AND c.latest_version=h.version
-        WHERE h.owner_id = ? AND position_id < CASE WHEN CAST(? AS uuid) IS NULL
+        WITH matches AS (%s)
+        SELECT answer_id, conversation_id, question, answer_type, run_state, saved_at, version
+        FROM matches WHERE position_id < CASE WHEN CAST(? AS uuid) IS NULL
             THEN ?
             ELSE (SELECT position_id FROM answer_history WHERE owner_id = ? AND answer_id = ?)
         END
         ORDER BY position_id DESC LIMIT ?
-        """,
+        """
+                .formatted(candidates),
             (rs, n) -> {
               var time = rs.getTimestamp("saved_at");
               return new Entry(
                   new Summary(
                       rs.getObject("conversation_id", UUID.class),
                       rs.getString("question"),
+                      query.isEmpty() ? null : rs.getInt("version"),
                       Kind.valueOf(rs.getString("answer_type")),
                       rs.getString("run_state"),
                       time == null ? null : time.toInstant()),
                   rs.getObject("answer_id", UUID.class));
             },
-            owner,
-            cursor,
-            Long.MAX_VALUE,
-            owner,
-            cursor,
-            PAGE_SIZE + 1);
+            args.toArray());
     var summaries = items.stream().limit(PAGE_SIZE).map(Entry::summary).toList();
     return new History(
         summaries, items.size() > PAGE_SIZE ? items.get(PAGE_SIZE - 1).cursor() : null);
+  }
+
+  // Entry n-1 is the immutable parent of version n. Zero denotes a root question.
+  List<Integer> branches(UUID id) {
+    var parents =
+        db.queryForList(
+            """
+        SELECT coalesce(reply_to,0) FROM answer_history
+        WHERE conversation_id=? AND owner_id=? ORDER BY version
+        """,
+            Integer.class,
+            id,
+            access.requireAnalyst());
+    if (parents.isEmpty()) throw missing();
+    return parents;
   }
 
   Version read(UUID id, Integer version) {

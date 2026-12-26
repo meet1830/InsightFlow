@@ -1,0 +1,49 @@
+.nav-row,
+.icon-action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.nav-row {
+  border-radius: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 14px;
+  text-align: left;
+  min-width: 0;
+}
+.nav-row svg {
+  flex-shrink: 0;
+}
+.nav-row:hover,
+.icon-action:hover {
+  background: var(--hover);
+}
+.nav-row[aria-current="true"] {
+  background: var(--accent);
+  color: var(--primary);
+  font-weight: 550;
+}
+.icon-action {
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 8px;
+  color: var(--muted-foreground);
+}
+.icon-action:hover {
+  color: var(--foreground);
+}
+@media (max-width: 767px) {
+  .icon-action {
+    height: 36px;
+    width: 36px;
+  }
+}
+.hint {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  margin: 14px auto 0;
+  text-wrap: balance;
+}

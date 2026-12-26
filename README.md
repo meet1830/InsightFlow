@@ -12,6 +12,8 @@ docker compose up --build
 
 Open [InsightFlow](http://localhost:8081) using **localhost** so the registered redirect and session cookie match. Select **Sign in or create account**, then **Register** in Keycloak. Use a new sample address such as `visitor42@example.test`, synthetic profile details and a unique password. There is no inbox verification or password recovery in this demo. Team administrators can see the address. Successful registration grants analyst access immediately.
 
+The workspace opens on a new conversation. Press Enter to send and Shift+Enter for a new line. The header toggles navigation and offers **System**, **Light** and **Dark** appearance. Open your name at the bottom of the drawer for profile details and sign-out. Existing sessions without a display name show **Account** until a fresh login supplies a name. See the [workspace walkthrough](docs/features/F024-email-delivery.md#workspace-manual-checklist).
+
 In a separate browser profile, sign in as `admin@example.test` with the local demo password `demo-only`. Open **Manage team**. Confirm the visitor's account ID before choosing **Make admin**. Refresh the visitor's window to see the new capability. **Remove admin access** preserves analyst access. **Remove** blocks that account, including future sign-ins. Use a disposable account for removal. See the [F003.1 checklist](docs/features/F003.1-public-registration-and-admin-promotion.md#manual-checklist).
 
 The bootstrap administrator has management access only and stays hidden in team lists. On a fresh setup, the other local fixtures (`analyst`, `both`, `outside` and `unverified` at `example.test`) start as analysts on first sign-in with `demo-only`. New registrations use their chosen password.
@@ -26,13 +28,15 @@ Compose publishes the web app on 8081, Keycloak on 18080, Redis on 16379 and Pos
 
 Try an outage in a second terminal.
 
-1. Run `docker compose stop backend`. Select **Check now** or wait for the next 15-second poll. The page stays open and shows **Unavailable**.
-2. Run `docker compose start backend`. Select **Retry** after startup. Expect **Available** again.
+1. Run `docker compose stop backend`. While signed in, choose **Refresh history** to trigger a request. Returning to the tab may also trigger a session check. The status pill above the account in the navigation drawer shows **Server unavailable**.
+2. Run `docker compose start backend`. Select **Retry** after startup or wait for automatic recovery. Expect **Connected** again. If a session check failed, verify access again with **Check session** if needed. The pill shows last known connectivity. An idle connected tab does not poll, and the indicator does not test Gemini.
 3. Run `curl -i http://127.0.0.1:8081/api/missing`. Expect HTTP 404 and a Problem Details body. Match its `requestId` to the `X-Request-Id` header and the JSON entry in `docker compose logs backend`.
 4. Sign in, then run `docker compose stop redis`. Refresh the page. The session check should report an error and the API should return 503. Run `docker compose start redis` and check again. Demo Redis is ephemeral, so sign in again after it restarts.
 5. Run `docker compose down` to stop the demo.
 
 ## Develop locally
+
+See the [frontend contributor guide](frontend/README.md) for feature boundaries, styling, tests and a walkthrough of a follow-up request.
 
 Stop the full Compose stack first. Start just the dependencies with `docker compose up -d --wait database redis keycloak && docker compose run --rm provision`. Use JDK 25 and Node.js 22.24.0 with npm. The Maven wrapper downloads Maven on first use. Run these commands from the root in separate terminals.
 
@@ -107,7 +111,9 @@ Choose **New conversation** for a blank draft. Open a saved question from **Priv
 
 Questions run in the background. Reopen a saved conversation to reconnect, or select **Cancel investigation** to stop it. **Retry** creates a new version. Run one backend instance per application database. At startup it marks unfinished versions interrupted. See the [F017 walkthrough](docs/features/F017-investigation-lifecycle.md#manual-checklist) for the API, limits and restart experiment.
 
-Use **Reply** on the latest answer or clarification to keep the conversation’s scope. Try “Show the latest five orders with order IDs and placement times”, then “Show the order details for the second row”. Check the original ID against the new SQL bindings. Rows are numbered across pages. For an investigation, specify “row 2 of check 1”. See the [F021 manual checklist](docs/features/F021-conversational-reanalysis.md#manual-checklist) for stale tabs and glossary changes. **Edit** replaces the request and starts with fresh context.
+Type a follow-up below the last answer or clarification and select **Send reply**. The new exchange appears below the previous one. Try “Show the latest five orders with order IDs and placement times”, then “Show the order details for the second row”. Check the original ID against the new SQL bindings. Rows are numbered across pages. For an investigation, specify “row 2 of check 1”. See the [F021 manual checklist](docs/features/F021-conversational-reanalysis.md#manual-checklist) for stale tabs and glossary changes. **Edit** and **Retry** create versions of that question. Editing a follow-up retains the context preceding it. Editing the first question starts fresh.
+
+Use the arrows beside a question to restore its saved continuation without running another analysis. Reopening from Recent or a bookmark shows the most recently submitted path. Scroll the history pane to load older conversations automatically. Search conversations by any part of a question, including earlier versions and follow-ups. Each result opens the newest matching question on its saved branch. Clear the search field to return to Recent. Expand **SQL, dates and filters** to see highlighted SQL. Use **Show original SQL** to inspect the exact statement. See the [F024 walkthrough](docs/features/F024-email-delivery.md#manual-checklist).
 
 See the [F014 manual checklist](docs/features/F014-clarification-and-learning-in-chat.md#manual-checklist) to review assumptions and alternatives, then try a private rule. **Use once** keeps it in the saved answer. Only **Add to glossary** or **Confirm replacement** publishes the displayed wording to other analysts.
 
@@ -121,7 +127,7 @@ Try “Give successful payments” and inspect the assumption that successful me
 
 ## Download a report
 
-Open a saved answer and choose **Download PDF**. Keep the current response, select individual versions or include the entire conversation. **Customize report content** applies the same choices to every selected response. **Save PDF** exports the saved evidence in the browser, including rows beyond the visible table page. Keep downloaded files private. See the [F023 checklist](docs/features/F023-report-download.md#manual-checklist).
+Open a saved answer and choose **Download PDF**. Keep the current response, select individual responses or include the entire visible branch. Switch versions first to export a different branch. **Customize report content** applies the same choices to every selected response. **Save PDF** exports the saved evidence in the browser, including rows beyond the visible table page. Keep downloaded files private. See the [F023 checklist](docs/features/F023-report-download.md#manual-checklist).
 
 ## AI evaluation
 

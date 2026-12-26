@@ -7,13 +7,15 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 | Item | Status |
 | --- | --- |
 | Milestone | M4 · Deliver and verify |
-| Completed | M1 · Ask and verify (F001–F010, including F003.1), M2 · Explain and remember (F011–F016) and M3 · Investigate and revise (F017–F022), plus F023 in M4 |
-| Next feature | F024 Email delivery · Backlog |
+| Completed | M1 · Ask and verify (F001–F010, including F003.1), M2 · Explain and remember (F011–F016) and M3 · Investigate and revise (F017–F022), plus F023 and F024 in M4 |
+| Next feature | F025 Reliability and capacity · Backlog |
 | Pending decisions | None |
 | Pending manual testing | None |
 | Blockers | None known |
 
-**Next action.** The developer will push and merge F023. After merge, discuss F024 Email delivery when requested.
+**Next action.** Discuss F025 Reliability and capacity when requested. Include private search, long conversation rendering and report downloads in the capacity discussion.
+
+**Scope change · 2026-12-25.** The developer reassigned F024. Email remains deferred for a future internal or enterprise deployment.
 
 **Retention follow-up.** F011 still physically deletes glossary terms. Plan logical removal separately to meet the database retention decision. Keep removed terms out of search and model retrieval.
 
@@ -25,7 +27,7 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 
 | Milestone | Features |
 | --- | --- |
-| [M4 Deliver and verify](ROADMAP.md#m4--deliver-and-verify) | F024, F025, F026 |
+| [M4 Deliver and verify](ROADMAP.md#m4--deliver-and-verify) | F025, F026 |
 
 ## Done
 
@@ -64,6 +66,7 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 ### M4 · Deliver and verify
 
 - [F023 Report download](features/F023-report-download.md) — Accepted on 2026-12-25. Browser PDF export of selected saved responses with shared content filters, complete tables and charts.
+- [F024 Conversation improvements](features/F024-email-delivery.md) — Accepted on 2026-12-26. Branching conversations, private search, formatted SQL, monochrome themes, connectivity recovery and a modular frontend with independent scrolling.
 
 ## Tracker maintenance
 

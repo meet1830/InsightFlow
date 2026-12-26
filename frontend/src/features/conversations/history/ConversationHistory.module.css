@@ -1,0 +1,39 @@
+.recentLabel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.recentLabel {
+  margin: 24px 4px 4px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  justify-content: space-between;
+}
+.recent {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 13px;
+  padding-bottom: 8px;
+}
+.recent :global(.nav-row) {
+  padding-block: 9px;
+}
+.recent > p {
+  padding: 8px 12px;
+  color: var(--muted-foreground);
+}
+.recent > button {
+  width: 100%;
+}
+.historySearch {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  padding: 8px 10px;
+  margin: 6px 0;
+  font-size: 14px;
+  flex: none;
+  min-width: 0;
+}

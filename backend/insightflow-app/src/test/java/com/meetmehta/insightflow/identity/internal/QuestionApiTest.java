@@ -505,6 +505,40 @@ class QuestionApiTest extends DatabaseTest {
   }
 
   @Test
+  void branchingPreservesParentsAndChecksTheHeadAndOwner() throws Exception {
+    reply(LATEST);
+    var first = json.readTree(ask().andReturn().getResponse().getContentAsString());
+    String url = PATH + "/" + first.path("id").asString();
+    String branches = url + "/branches";
+    var bob = login("bob", "bob");
+    mvc.perform(get(branches).with(bob)).andExpect(status().isNotFound());
+    revise(url, owner, "{\"expectedVersion\":1,\"reply\":\"Show row 1\"}")
+        .andExpect(status().isOk());
+    String edit = "{\"expectedVersion\":2,\"baseVersion\":1,\"question\":\"Other orders\"}";
+    revise(url, bob, edit).andExpect(status().isNotFound());
+    revise(url, owner, edit).andExpect(status().isOk());
+    revise(url, owner, edit).andExpect(status().isConflict());
+    revise(url, owner, "{\"expectedVersion\":3,\"baseVersion\":4}")
+        .andExpect(status().isBadRequest());
+    revise(url, owner, "{\"expectedVersion\":3,\"baseVersion\":2,\"question\":\"Show row 2\"}")
+        .andExpect(status().isOk());
+    revise(url, owner, "{\"expectedVersion\":4,\"baseVersion\":2}")
+        .andExpect(jsonPath("$.question").value("Show row 1"));
+    revise(url, owner, "{\"expectedVersion\":5,\"baseVersion\":3,\"reply\":\"Show row 1\"}")
+        .andExpect(status().isOk());
+    mvc.perform(get(PATH).param("q", " ROW ").with(owner))
+        .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(jsonPath("$.items[0].matchVersion").value(6));
+    mvc.perform(get(PATH).param("q", "row 2").with(owner))
+        .andExpect(jsonPath("$.items[0].matchVersion").value(4));
+    mvc.perform(get(PATH).param("q", "row").with(bob)).andExpect(jsonPath("$.items").isEmpty());
+    mvc.perform(get(PATH).param("q", "%").with(owner)).andExpect(jsonPath("$.items").isEmpty());
+    mvc.perform(get(branches).with(owner))
+        .andExpect(
+            content().json("[0,1,0,1,1,3]", org.springframework.test.json.JsonCompareMode.STRICT));
+  }
+
+  @Test
   void replyUsesThePrivateSavedRowAndRetryReusesTheSameParent() throws Exception {
     reply(
         LATEST.replace(
@@ -569,7 +603,11 @@ class QuestionApiTest extends DatabaseTest {
                         && input.contains("filter.region")
                         && !input.contains("Which region?")));
     clearInvocations(gateway);
-    revise(url, owner, "{\"expectedVersion\":3,\"question\":\"Start over\"}")
+    revise(url, owner, "{\"expectedVersion\":3,\"question\":\"Top ten\"}")
+        .andExpect(jsonPath("$.type").value("TABLE"));
+    verify(gateway).generate(any(), contains("filter.region"));
+    clearInvocations(gateway);
+    revise(url, owner, "{\"expectedVersion\":4,\"baseVersion\":1,\"question\":\"Start over\"}")
         .andExpect(jsonPath("$.type").value("TABLE"));
     verify(gateway).generate(any(), argThat(input -> !input.contains("filter.region")));
   }

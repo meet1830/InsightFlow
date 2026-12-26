@@ -1,0 +1,114 @@
+[data-theme="dark"] .questionBubble {
+  background: #303030;
+}
+[data-theme="dark"] .turn button[aria-pressed="true"] {
+  background: var(--color-slate-50);
+  color: var(--foreground);
+}
+.jump button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.jump button {
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 8px;
+  color: var(--muted-foreground);
+}
+.thread {
+  /* Keep absolutely positioned screen-reader labels inside the scroll pane. */
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.conversation {
+  margin: auto;
+  width: min(100% - 48px, 1120px);
+  padding: 28px 0 12px;
+}
+.turn {
+  line-height: 1.65;
+  padding-bottom: 28px;
+  overflow-wrap: anywhere;
+}
+.turn + .turn {
+  border-top: 1px solid var(--border);
+  padding-top: 28px;
+}
+.turn p,
+.turn pre,
+.turn li {
+  max-width: 82ch;
+}
+.questionBubble {
+  margin-left: auto;
+  max-width: min(90%, 68ch);
+  width: fit-content;
+  padding: 12px 18px 6px;
+  background: var(--accent);
+  border-radius: 20px 20px 4px 20px;
+}
+.questionBubble :global(.icon-action) {
+  height: 26px;
+  width: 26px;
+}
+.turn th,
+.turn td {
+  padding-block: 10px;
+}
+.turn tbody tr:hover {
+  background: var(--sidebar);
+}
+.turn thead {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.turn details {
+  font-size: 14px;
+}
+.turn figure {
+  border-color: var(--border);
+}
+.chatControls {
+  margin: 0 auto;
+  width: min(100% - 36px, 850px);
+  padding-top: 10px;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  max-height: 40dvh;
+  overflow: auto;
+}
+.chatControls:empty {
+  display: none;
+}
+.jump {
+  position: relative;
+  height: 0;
+}
+.jump button {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  box-shadow: 0 2px 8px #0002;
+}
+@media (max-width: 767px) {
+  .conversation {
+    width: calc(100% - 28px);
+  }
+  .jump button {
+    width: 36px;
+    height: 36px;
+  }
+}
+.turn [aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--primary);
+}
