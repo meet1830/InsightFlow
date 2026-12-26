@@ -222,3 +222,24 @@ it("uses system appearance until a preference is selected", async () => {
   expect(localStorage.getItem("appearance")).toBe("light");
   localStorage.removeItem("appearance");
 });
+
+it("hides the workspace during a failed session check and restores the same analyst's draft", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(account))
+      .mockRejectedValueOnce(new TypeError())
+      .mockResolvedValueOnce(Response.json(account)),
+  );
+  render(<Account />);
+  await screen.findByText("Demo User");
+  const draft = await screen.findByRole("textbox", { name: "Ask a question" });
+  fireEvent.change(draft, { target: { value: "Draft orders" } });
+  fireEvent.focus(window);
+  await screen.findByText("Could not check your session.");
+  expect(draft).not.toBeVisible();
+  fireEvent(window, new Event("insightflow-recovered"));
+  await waitFor(() => expect(draft).toBeVisible());
+  expect(draft).toHaveValue("Draft orders");
+});

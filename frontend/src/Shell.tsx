@@ -167,7 +167,7 @@ export function Welcome({ children }: { children: ReactNode }) {
 type Props = {
   session?: Session | null;
   accountAction?: ReactNode;
-  footer?: ReactNode;
+  health?: ReactNode;
   chat?: {
     title?: string;
     pending: boolean;
@@ -180,7 +180,7 @@ type Props = {
 export function Shell({
   session,
   accountAction,
-  footer,
+  health,
   chat,
   onExpired,
   children,
@@ -291,6 +291,7 @@ export function Shell({
         </nav>
         {chat?.history(show)}
         <div className="account-slot">
+          {health}
           {session ? <Profile session={session} /> : accountAction}
         </div>
       </aside>
@@ -345,7 +346,6 @@ export function Shell({
             <Team csrfToken={session.csrfToken} onExpired={onExpired} />
           </div>
         )}
-        <footer>{footer}</footer>
       </main>
     </div>
   );

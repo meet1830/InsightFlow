@@ -28,8 +28,8 @@ Compose publishes the web app on 8081, Keycloak on 18080, Redis on 16379 and Pos
 
 Try an outage in a second terminal.
 
-1. Run `docker compose stop backend`. Wait for the next 15-second poll. The footer shows **Server unavailable**.
-2. Run `docker compose start backend`. Select **Retry** after startup. Expect **All systems operational** again. This pill tracks backend health and does not test Gemini.
+1. Run `docker compose stop backend`. While signed in, choose **Refresh history** to trigger a request. Returning to the tab may also trigger a session check. The status pill above the account in the navigation drawer shows **Server unavailable**.
+2. Run `docker compose start backend`. Select **Retry** after startup or wait for automatic recovery. Expect **Connected** again. If a session check failed, verify access again with **Check session** if needed. The pill shows last known connectivity. An idle connected tab does not poll, and the indicator does not test Gemini.
 3. Run `curl -i http://127.0.0.1:8081/api/missing`. Expect HTTP 404 and a Problem Details body. Match its `requestId` to the `X-Request-Id` header and the JSON entry in `docker compose logs backend`.
 4. Sign in, then run `docker compose stop redis`. Refresh the page. The session check should report an error and the API should return 503. Run `docker compose start redis` and check again. Demo Redis is ephemeral, so sign in again after it restarts.
 5. Run `docker compose down` to stop the demo.
@@ -111,7 +111,7 @@ Questions run in the background. Reopen a saved conversation to reconnect, or se
 
 Type a follow-up below the last answer or clarification and select **Send reply**. The new exchange appears below the previous one. Try “Show the latest five orders with order IDs and placement times”, then “Show the order details for the second row”. Check the original ID against the new SQL bindings. Rows are numbered across pages. For an investigation, specify “row 2 of check 1”. See the [F021 manual checklist](docs/features/F021-conversational-reanalysis.md#manual-checklist) for stale tabs and glossary changes. **Edit** and **Retry** create versions of that question. Editing a follow-up retains the context preceding it. Editing the first question starts fresh.
 
-Use the arrows beside a question to restore its saved continuation without running another analysis. Reopening from history or a bookmark shows the most recently submitted path. See the [F024 walkthrough](docs/features/F024-email-delivery.md#manual-checklist).
+Use the arrows beside a question to restore its saved continuation without running another analysis. Reopening from Recent or a bookmark shows the most recently submitted path. Scroll the history pane to load older conversations automatically. Search conversations by any part of a question, including earlier versions and follow-ups. Each result opens the newest matching question on its saved branch. Clear the search field to return to Recent. Expand **SQL, dates and filters** to see highlighted SQL. Use **Show original SQL** to inspect the exact statement. See the [F024 walkthrough](docs/features/F024-email-delivery.md#manual-checklist).
 
 See the [F014 manual checklist](docs/features/F014-clarification-and-learning-in-chat.md#manual-checklist) to review assumptions and alternatives, then try a private rule. **Use once** keeps it in the saved answer. Only **Add to glossary** or **Confirm replacement** publishes the displayed wording to other analysts.
 

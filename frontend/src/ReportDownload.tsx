@@ -1,3 +1,4 @@
+import { apiFetch } from "./connectivity";
 import { Download } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -70,7 +71,7 @@ function ReportDialog({
     close();
   }
   async function read(version: number) {
-    const response = await fetch(
+    const response = await apiFetch(
       "/api/v1/questions/" +
         encodeURIComponent(view.id) +
         "?version=" +

@@ -1,3 +1,4 @@
+import { apiFetch } from "./connectivity";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -16,7 +17,7 @@ export type Session = {
 };
 
 async function currentSession(signal: AbortSignal): Promise<Session | null> {
-  const response = await fetch("/api/v1/me", { signal, cache: "no-store" });
+  const response = await apiFetch("/api/v1/me", { signal, cache: "no-store" });
   if (response.status === 401) return null;
   if (!response.ok) throw new Error("Session unavailable");
   const data = await response.json();
@@ -33,7 +34,7 @@ async function currentSession(signal: AbortSignal): Promise<Session | null> {
   return data;
 }
 
-export function Account({ footer }: { footer?: React.ReactNode }) {
+export function Account({ health }: { health?: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -45,7 +46,9 @@ export function Account({ footer }: { footer?: React.ReactNode }) {
 
   useEffect(() => {
     let controller = new AbortController();
-    async function refresh() {
+    let retryOnRecovery = false;
+    async function refresh(automatic = false) {
+      retryOnRecovery = false;
       controller.abort();
       controller = new AbortController();
       const signal = controller.signal;
@@ -59,7 +62,7 @@ export function Account({ footer }: { footer?: React.ReactNode }) {
         }
       } catch {
         if (!signal.aborted) {
-          setSession(undefined);
+          retryOnRecovery = !automatic;
           setError("Could not check your session.");
         }
       }
@@ -68,72 +71,87 @@ export function Account({ footer }: { footer?: React.ReactNode }) {
       window.history.replaceState(null, "", "/");
       sessionChanges.postMessage("logout");
     }
-    void refresh();
-    window.addEventListener("focus", refresh);
-    sessionChanges.addEventListener("message", refresh);
+    const recheck = () => void refresh();
+    const recover = () => {
+      if (retryOnRecovery) void refresh(true);
+    };
+    const logout = () => {
+      setSession(undefined);
+      recheck();
+    };
+    recheck();
+    window.addEventListener("insightflow-recovered", recover);
+    window.addEventListener("focus", recheck);
+    sessionChanges.addEventListener("message", logout);
     return () => {
       controller.abort();
-      window.removeEventListener("focus", refresh);
-      sessionChanges.removeEventListener("message", refresh);
+      window.removeEventListener("insightflow-recovered", recover);
+      window.removeEventListener("focus", recheck);
+      sessionChanges.removeEventListener("message", logout);
     };
   }, [attempt]);
 
   const failed = new URLSearchParams(location.search).get("login") === "failed";
-  if (session?.analyst)
-    return (
-      <Workspace
-        key={session.id}
-        session={session}
-        csrfToken={session.csrfToken}
-        onExpired={expire}
-        footer={footer}
-      />
-    );
   return (
-    <Shell
-      key={session?.id ?? "guest"}
-      session={session}
-      footer={footer}
-      onExpired={expire}
-      accountAction={
-        session === null ? (
-          <Button asChild>
-            <a href="/oauth2/authorization/keycloak">
-              Sign in or create account
-            </a>
-          </Button>
-        ) : error ? (
-          <Button onClick={() => setAttempt((n) => n + 1)}>
-            Check session
-          </Button>
-        ) : (
-          <span>Checking session…</span>
-        )
-      }
-    >
-      <Welcome>
-        <textarea
-          disabled
-          rows={1}
-          className="composer"
-          aria-label="Ask a question"
-          placeholder="Sign in or register to start chatting"
-        />
-        {error && <p role="alert">{error}</p>}
-        {session === null && (
-          <>
-            {failed && (
-              <p role="alert">
-                Sign-in failed. Check your team access or try again.
-              </p>
+    <>
+      {session?.analyst && (
+        <div hidden={!!error} inert={!!error}>
+          <Workspace
+            key={session.id}
+            session={session}
+            csrfToken={session.csrfToken}
+            onExpired={expire}
+            health={health}
+          />
+        </div>
+      )}
+      {(!session?.analyst || error) && (
+        <Shell
+          key={error ? "unverified" : (session?.id ?? "guest")}
+          session={error ? undefined : session}
+          health={health}
+          onExpired={expire}
+          accountAction={
+            session === null && !error ? (
+              <Button asChild>
+                <a href="/oauth2/authorization/keycloak">
+                  Sign in or create account
+                </a>
+              </Button>
+            ) : error ? (
+              <Button onClick={() => setAttempt((n) => n + 1)}>
+                Check session
+              </Button>
+            ) : (
+              <span>Checking session…</span>
+            )
+          }
+        >
+          <Welcome>
+            <textarea
+              disabled
+              rows={1}
+              className="composer"
+              aria-label="Ask a question"
+              placeholder="Sign in or register to start chatting"
+            />
+            {error && <p role="alert">{error}</p>}
+            {session === null && !error && (
+              <>
+                {failed && (
+                  <p role="alert">
+                    Sign-in failed. Check your team access or try again.
+                  </p>
+                )}
+                <p className="hint">
+                  Register with a sample email and a unique password. Unverified
+                  emails are visible to team administrators.
+                </p>
+              </>
             )}
-            <p className="hint">
-              Register with a sample email and a unique password. Unverified
-              emails are visible to team administrators.
-            </p>
-          </>
-        )}
-      </Welcome>
-    </Shell>
+          </Welcome>
+        </Shell>
+      )}
+    </>
   );
 }

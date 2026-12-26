@@ -1,6 +1,6 @@
 # F024 · Conversation improvements
 
-**Done · 2026-12-25** · [M4 Deliver and verify](../ROADMAP.md#m4--deliver-and-verify) · R1, R4, R5, R6
+**Done · 2026-12-26** · [M4 Deliver and verify](../ROADMAP.md#m4--deliver-and-verify) · R1, R4, R5, R6
 
 The developer reassigned F024 to project improvements. The original filename is retained for existing links. Email remains outside the portfolio release.
 
@@ -114,6 +114,62 @@ The backend reads the OIDC name or joins the given and family names for `display
 ### Acceptance · 2026-12-25
 
 The developer accepted the full-screen redesign and requested a local commit. Both parts of F024 are complete. F025 should measure the cost of loading and rendering long conversations. The chart bundle size warning remains open.
+
+## 3. History and readability follow-up · Done · 2026-12-26
+
+The developer approved all recommendations, including subtle SQL highlighting, to improve readability and find earlier topics across branches. The earlier acceptance stands. This follow-up builds on F013 pagination and the F024 drawer and version tree (M4, R1 and R4).
+
+- Load the next cursor page near the bottom of the history pane. Keep scroll position and prevent duplicate requests. Stop at the last page or on failure. Retry only on request after a failure.
+- Keep search above the scrolling list. Search private question text server-side across all saved versions, including follow-ups and alternate branches. Filtering loaded rows misses older conversations. Searching only the latest question is simpler but misses earlier topics. Show one result per conversation with its newest matching question and open that saved version in context. Clearing search restores recent history. Ignore stale responses and verify isolation with two analysts. Exclude answer content, SQL and result data.
+- Remove the main footer. Pin the existing health pill above the account control in the drawer. Verify retry and mobile layout. Status is hidden when the drawer closes.
+- Format displayed PostgreSQL with indented clauses and intact placeholders. Offer the original SQL and fall back to it on formatting errors. Preserve execution, saved evidence, bindings and reports.
+- Use white surfaces, black text and primary buttons, neutral gray separators and selection states in light mode. Check focus, errors and chart contrast. Preserve PDF styling.
+
+### Dark mode revision · 2026-12-26
+
+The developer approved the requested change to charcoal surfaces and neutral controls, status, charts and SQL blocks for consistency with light mode. Preserve syntax highlighting, error and warning colours, theme switching and PDF styling.
+
+### Hybrid connectivity · Approved 2026-12-26
+
+The developer approved one startup check, API and browser connectivity signals and visible-tab recovery with capped backoff. This eliminates routine polling while connected. An idle tab can retain its last known state until the next request or network event. Retain manual retry, drafts and separate application errors.
+
+The shared `apiFetch` wrapper observes transport failures and non-JSON gateway responses (502, 503, 504). Application responses including authentication, validation, throttling and JSON service errors demonstrate reachability. Caller cancellation is ignored. The SSE client still refreshes via the API after a stream interruption. Static assets and the probe itself bypass the wrapper.
+
+Recovery uses a single timer and a five-second probe deadline. Browser offline or hidden events cancel pending probes. A reachable response resets backoff. A failed access refresh hides the workspace and disables interaction. Recheck access once on recovery or manually with **Check session**. Only the same analyst gets the old draft back. Logout or a changed identity discards it.
+
+**Interview question.** Why can a 429 response confirm connectivity while a successful health check cannot authorize replaying a failed submission?
+
+### Follow-up walkthrough
+
+The drawer keeps the search input mounted while each new trimmed query replaces the list and aborts its pending requests. After 300 ms, the list requests `GET /api/v1/questions?q=orders`. An intersection observer watches the bottom of that pane and adds the cursor for each subsequent page of 20. Retry repeats the failed page.
+
+QuestionService scopes the query and cursor lookup to the active analyst. PostgreSQL uses literal substring matching and selects the newest matching version per conversation before applying the cursor. The returned `matchVersion` identifies the question to scroll to after restoring its branch. A blank query uses the existing latest-version join. This avoids a search service but scans the owner's question text. Measure this cost with large histories in F025. Search terms travel in the URL, so keep query strings out of proxy logs.
+
+Opening the SQL details loads sql-formatter and Prism on demand. React renders tokens as text. The source statement stays available even if formatting fails. The app owns connectivity state across drawer, account and workspace changes.
+
+### Follow-up verification
+
+- In `backend/insightflow-app`, the sandbox blocked Maven cache locks. With cache and Docker access, `./mvnw -o -B -ntp spotless:apply verify` passed 279 tests with zero skips, including private branch matching, literal search and owner isolation.
+- In `frontend`, initial lint flagged unused callback argument names. After correcting the type, `npm run verify` passed type checking, lint, formatting, 65 tests and production build. Tests cover observer pagination, failure recovery, search navigation, clearing and SQL switching. Vite warned about the 541.49 kB chart chunk. SQL loads separately.
+- Reviewed the diff and ran `git diff --check`. Live model behaviour remains unverified.
+- Dark mode revision, 2026-12-26. Repeated `npm run verify` successfully with all 65 tests passing and the same chart size warning. Headless Chrome used synthetic data at 1320 × 800 and 390 × 800. Checked theme switching, independent scrolling and mobile drawer layout. Computed colours confirmed charcoal surfaces, white controls, neutral status and SQL, and #d4d4d4 chart bars. Backend checks were unchanged from the previous run.
+
+- Hybrid connectivity, 2026-12-26. Initial lint found an unused test callback argument and the draft test selected the guest composer before sign-in. After fixing both, `cd frontend && npm run verify` passed type checking, lint, formatting, 69 tests and production build. The chart size warning remains. Fake timers exercised capped backoff, visibility, offline events, stale probes and recovery. Headless Chrome with a synthetic gateway recorded one health call after 16.5 seconds idle, **Server unavailable** after a 502 on history refresh and **Connected** on the next probe with two total health calls. No live Compose outage was induced. No backend changes in this revision.
+
+### Follow-up manual checklist
+
+1. Run `docker compose up --build` from the repository root. Open http://localhost:8081 as an analyst. In Light, check white surfaces, dark buttons, selection, focus and chart contrast. Switch to Dark and check charcoal surfaces, white controls, gray charts, SQL highlighting and desktop and mobile drawers. Verify the pill above the account and no chat footer.
+2. With more than 20 conversations, scroll to the bottom. Expect older entries once each with no jump. Block the next cursor request in browser developer tools. Unblock and choose **Retry history**. The current answer should stay visible.
+3. Ask “How many orders were placed?” and reply “Break it down by month”. Edit the first question to start another branch. Search for **MONTH**. Open the match and verify the saved follow-up appears with its parent. Clear search to return to recent history. Check a second analyst cannot find the first analyst's private questions.
+4. Expand **SQL, dates and filters** on a table. Compare **Show original SQL** and **Show formatted SQL**. Check placeholder order and bound values. Toggling must issue no analysis request.
+5. With a signed-in session, open Network in developer tools and reload. Filter for `/api/health`. Expect one startup check and no repeated checks while connected. Type an unsent question. Stop the backend with `docker compose stop backend` and select **Refresh history**. Expect **Server unavailable** and retries after 5, 10, 20, 40 and then 60 seconds. Hide the tab to pause retries. Return and run `docker compose start backend`. Use **Retry** or await recovery. Check **Connected** and the original draft after session validation. A failed history page has its own retry.
+6. Use the browser's offline mode. Expect **Offline** and no recovery probes. Return online to recheck. Confirm that failed submissions are never replayed.
+
+**Interview question.** Why must the database choose one matching version per conversation before applying the page cursor?
+
+### Follow-up acceptance · 2026-12-26
+
+The developer requested a local commit for the completed follow-up. The live Compose outage remains unverified. Carry the chart bundle warning and large-history search cost into F025.
 
 ## Archived email proposal · Deferred
 

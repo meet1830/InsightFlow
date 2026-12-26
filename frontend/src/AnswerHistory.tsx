@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { apiFetch } from "./connectivity";
+import { useEffect, useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
 
 const labels = {
@@ -11,23 +12,56 @@ const labels = {
 };
 type Summary = {
   id: string;
+  matchVersion?: number;
   question: string;
   type: keyof typeof labels;
   state?: string | null;
   savedAt: string | null;
 };
 
-export function AnswerHistory({
+type Props = {
+  onExpired: () => void;
+  onOpen: React.Dispatch<Summary>;
+  selected?: string;
+  disabled: boolean;
+  revision: number;
+};
+
+export function AnswerHistory({ revision, ...props }: Props) {
+  const [input, setInput] = useState("");
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(input.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [input]);
+  return (
+    <>
+      <input
+        className="history-search"
+        type="search"
+        aria-label="Search conversations"
+        placeholder="Search conversations"
+        value={input}
+        onChange={(event) => setInput(event.target.value)}
+      />
+      {input.trim() === query ? (
+        <HistoryList key={revision + ":" + query} query={query} {...props} />
+      ) : (
+        <p role="status">Searching…</p>
+      )}
+    </>
+  );
+}
+
+function HistoryList({
+  query,
   onExpired,
   onOpen,
   selected,
   disabled,
-}: {
-  onExpired: () => void;
-  onOpen: React.Dispatch<string>;
-  selected?: string;
-  disabled: boolean;
-}) {
+}: Omit<Props, "revision"> & { query: string }) {
+  const pane = useRef<HTMLElement>(null);
+  const end = useRef<HTMLDivElement>(null);
   const [items, setItems] = useState<Summary[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [request, setRequest] = useState<{ cursor: string | null } | null>({
@@ -39,12 +73,13 @@ export function AnswerHistory({
     if (!request) return;
     const controller = new AbortController();
     const { signal } = controller;
-    const suffix = request.cursor
-      ? "?cursor=" + encodeURIComponent(request.cursor)
-      : "";
+    const params = new URLSearchParams();
+    if (query) params.set("q", query);
+    if (request.cursor) params.set("cursor", request.cursor);
+    const suffix = params.size ? "?" + params : "";
     async function load() {
       try {
-        const response = await fetch("/api/v1/questions" + suffix, {
+        const response = await apiFetch("/api/v1/questions" + suffix, {
           cache: "no-store",
           signal,
         });
@@ -61,6 +96,9 @@ export function AnswerHistory({
           !page.items.every(
             (item: Summary) =>
               typeof item?.id === "string" &&
+              (query === "" ||
+                (Number.isSafeInteger(item.matchVersion) &&
+                  Number(item.matchVersion) > 0)) &&
               typeof item.question === "string" &&
               Object.hasOwn(labels, item.type) &&
               (item.savedAt == null || typeof item.savedAt === "string"),
@@ -84,17 +122,29 @@ export function AnswerHistory({
     }
     void load();
     return () => controller.abort();
-  }, [request, onExpired]);
+  }, [request, onExpired, query]);
+
+  useEffect(() => {
+    if (request || failed || !next || !end.current) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) setRequest({ cursor: next });
+      },
+      { root: pane.current, rootMargin: "0px 0px 120px" },
+    );
+    observer.observe(end.current);
+    return () => observer.disconnect();
+  }, [request, failed, next]);
 
   return (
-    <section aria-label="Private history" className="recent">
+    <section ref={pane} aria-label="Private history" className="recent">
       <ul>
         {items.map((item) => (
           <li key={item.id}>
             <button
               aria-current={selected === item.id}
               disabled={disabled}
-              onClick={() => onOpen(item.id)}
+              onClick={() => onOpen(item)}
               title={
                 item.question +
                 " · " +
@@ -125,16 +175,21 @@ export function AnswerHistory({
       ) : failed ? (
         <p role="alert">Could not load history.</p>
       ) : (
-        !items.length && <p>No conversations yet.</p>
+        !items.length && (
+          <p>
+            {query ? "No matching conversations." : "No conversations yet."}
+          </p>
+        )
       )}
-      {!request && (failed || next) && (
+      <div ref={end} aria-hidden="true" />
+      {!request && failed && (
         <Button
           onClick={() => {
             setFailed(false);
             setRequest({ cursor: next });
           }}
         >
-          {failed ? "Retry history" : "Load older"}
+          Retry history
         </Button>
       )}
     </section>

@@ -77,6 +77,10 @@ it("posts only question text with CSRF and preserves positions, precision and ev
   for (const cell of ["NULL", "Empty text", "0"])
     expect(screen.getByText(cell)).toBeVisible();
   fireEvent.click(screen.getByText("SQL, dates and filters"));
+  expect(
+    (await screen.findByText("SELECT")).closest("code")?.textContent,
+  ).toContain("SELECT\n    id");
+  fireEvent.click(screen.getByText("Show original SQL"));
   expect(screen.getByText(answer.sql)).toBeVisible();
   expect(screen.getByText(/2026-11-01/)).toBeVisible();
   fireEvent.click(screen.getByText("Model assumptions"));
@@ -245,12 +249,28 @@ it("pages private history, retries without losing evidence and refreshes after s
         items: [{ ...summary, id: "new", question: "New answer" }],
       }),
     );
+  let intersect: IntersectionObserverCallback;
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(callback: IntersectionObserverCallback) {
+        intersect = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
   vi.stubGlobal("fetch", fetch);
   render(<Workspace csrfToken="token" onExpired={vi.fn()} />);
   fireEvent.click(await screen.findByTitle(/Time unavailable/));
   expect(await screen.findByRole("table")).toBeVisible();
   expect(location.search).toBe("?answer=saved");
-  fireEvent.click(screen.getByText("Load older"));
+  act(() =>
+    intersect(
+      [{ isIntersecting: true } as IntersectionObserverEntry],
+      {} as IntersectionObserver,
+    ),
+  );
   fireEvent.click(await screen.findByText("Retry history"));
   expect(await screen.findByText("Define revenue")).toBeVisible();
   expect(fetch).toHaveBeenLastCalledWith(
@@ -494,6 +514,10 @@ it("retains the table and SQL when rendering fails", async () => {
   expect(screen.queryByRole("figure")).toBeNull();
   expect(screen.getByRole("table")).toBeVisible();
   fireEvent.click(screen.getByText("SQL, dates and filters"));
+  expect(
+    (await screen.findByText("SELECT")).closest("code")?.textContent,
+  ).toContain("SELECT\n    id");
+  fireEvent.click(screen.getByText("Show original SQL"));
   expect(screen.getByText(answer.sql)).toBeVisible();
 });
 
@@ -970,4 +994,42 @@ it("submits a question with Enter and leaves Shift+Enter for a newline", async (
   fireEvent.keyDown(field, { key: "Enter" });
   await screen.findByRole("table");
   expect(fetch).toHaveBeenCalledOnce();
+});
+
+it("opens a search match on an older branch and restores recent history on clear", async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ items: [] }))
+    .mockResolvedValueOnce(
+      Response.json({
+        items: [
+          {
+            id: "saved",
+            question: "Latest orders",
+            type: "TABLE",
+            matchVersion: 1,
+          },
+        ],
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ ...answer, latestVersion: 2 }))
+    .mockResolvedValueOnce(Response.json([0, 0]))
+    .mockResolvedValueOnce(Response.json({ items: [] }));
+  vi.stubGlobal("fetch", fetch);
+  render(<Workspace csrfToken="token" onExpired={vi.fn()} />);
+  await screen.findByText("No conversations yet.");
+  const input = screen.getByRole("searchbox");
+  fireEvent.change(input, { target: { value: "old" } });
+  fireEvent.change(input, { target: { value: "Latest orders" } });
+  fireEvent.click(await screen.findByText("Latest orders"));
+  expect(await screen.findByRole("table")).toBeVisible();
+  expect(fetch.mock.calls.map((call) => call[0])).toEqual([
+    "/api/v1/questions",
+    "/api/v1/questions?q=Latest+orders",
+    "/api/v1/questions/saved?version=1",
+    "/api/v1/questions/saved/branches",
+  ]);
+  fireEvent.change(input, { target: { value: "" } });
+  await screen.findByText("No conversations yet.");
+  expect(screen.getByRole("table")).toBeVisible();
 });

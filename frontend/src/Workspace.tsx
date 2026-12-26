@@ -1,3 +1,5 @@
+import { apiFetch } from "./connectivity";
+import { lazy, Suspense } from "react";
 import { Shell, Welcome } from "./Shell";
 import type { Session } from "./Account";
 import { loadTimeline, type Turn } from "./timeline";
@@ -188,6 +190,8 @@ function Evidence({ answer, version }: { answer: Answer; version: number }) {
   );
 }
 
+const SqlBlock = lazy(() => import("./SqlBlock"));
+
 function Results({
   answer,
   check,
@@ -197,6 +201,7 @@ function Results({
   check?: number;
   version?: number;
 }) {
+  const [sqlOpen, setSqlOpen] = useState(false);
   const [page, setPage] = useState(0);
   const glossary = answer.definitions.length > 0 && (
     <div className="rounded-lg bg-slate-50 p-4">
@@ -329,13 +334,20 @@ function Results({
           </Button>
         </div>
       )}
-      <details className="space-y-3">
+      <details
+        className="space-y-3"
+        onToggle={(event) => setSqlOpen(event.currentTarget.open)}
+      >
         <summary className="cursor-pointer font-medium text-primary">
           SQL, dates and filters
         </summary>
-        <pre className="overflow-auto rounded-lg bg-slate-900 p-4 text-sm whitespace-pre-wrap break-all text-white">
-          {answer.sql}
-        </pre>
+        {sqlOpen && (
+          <Suspense
+            fallback={<pre className="overflow-auto">{answer.sql}</pre>}
+          >
+            <SqlBlock sql={answer.sql} />
+          </Suspense>
+        )}
         <p>Bound values in placeholder order</p>
         {answer.parameters.length === 0 && <p>None</p>}
         <ol className="list-inside list-decimal">
@@ -406,12 +418,12 @@ function Composer({
 
 export function Workspace({
   session,
-  footer,
+  health,
   csrfToken,
   onExpired,
 }: {
   session?: Session;
-  footer?: React.ReactNode;
+  health?: React.ReactNode;
   csrfToken: string;
   onExpired: () => void;
 }) {
@@ -423,13 +435,18 @@ export function Workspace({
   const [head, setHead] = useState(0);
   const timeline = useRef<HTMLDivElement>(null);
   const [away, setAway] = useState(false);
-  const scrollOnOpen = useRef(false);
+  const scrollOnOpen = useRef<boolean | number>(false);
   useLayoutEffect(() => {
     if (scrollOnOpen.current) {
+      const target = scrollOnOpen.current;
       scrollOnOpen.current = false;
       // Only move the chat viewport. scrollIntoView can move the header as well.
       const pane = timeline.current;
-      const last = pane?.querySelector(".turn:last-child");
+      const last = pane?.querySelector(
+        typeof target === "number"
+          ? `[data-version="${target}"]`
+          : ".turn:last-child",
+      );
       if (pane && last) {
         pane.scrollTop +=
           last.getBoundingClientRect().top - pane.getBoundingClientRect().top;
@@ -466,6 +483,7 @@ export function Workspace({
     expire: () => void,
     submission?: { body: object; text: string; token: string },
     previous: Turn[] = [],
+    matchVersion?: number,
   ) {
     if (active.current) return;
     const controller = new AbortController();
@@ -475,7 +493,7 @@ export function Workspace({
     setConflict(false);
     setError("");
     try {
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         cache: "no-store",
         signal,
         ...(submission && {
@@ -533,6 +551,7 @@ export function Workspace({
       setTurns(next);
       setHead(data.latestVersion);
       scrollOnOpen.current =
+        matchVersion ||
         (!!submission && url.endsWith("/versions")) ||
         (!submission && !url.includes("?version="));
       setQuestion(data.question);
@@ -606,7 +625,7 @@ export function Workspace({
       turns,
     );
   }
-  function open(id: string, version?: number) {
+  function open(id: string, version?: number, fromHistory = false) {
     void request(
       endpoint +
         "/" +
@@ -614,7 +633,8 @@ export function Workspace({
         (version ? "?version=" + version : ""),
       onExpired,
       undefined,
-      version ? turns : [],
+      version && !fromHistory ? turns : [],
+      fromHistory ? version : undefined,
     );
   }
   const busy = view?.type === "UNCONFIRMED" && !!view.progress;
@@ -664,7 +684,7 @@ export function Workspace({
   return (
     <Shell
       session={session}
-      footer={footer}
+      health={health}
       onExpired={onExpired}
       chat={{
         title: turns[0]?.answer.question,
@@ -691,13 +711,13 @@ export function Workspace({
               </button>
             </div>
             <AnswerHistory
-              key={revision}
+              revision={revision}
               selected={view?.id}
               disabled={pending}
               onExpired={onExpired}
-              onOpen={(id) => {
+              onOpen={({ id, matchVersion: version }) => {
                 show();
-                open(id);
+                open(id, version, true);
               }}
             />
           </>
@@ -739,7 +759,11 @@ export function Workspace({
                 view.version;
               const running = view.type === "UNCONFIRMED" && view.progress;
               return (
-                <article key={path} className="turn min-w-0 space-y-5">
+                <article
+                  data-version={view.version}
+                  key={path}
+                  className="turn min-w-0 space-y-5"
+                >
                   {editing === view.version ? (
                     editor(view)
                   ) : (

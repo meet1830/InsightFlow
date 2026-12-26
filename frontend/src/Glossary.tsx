@@ -1,3 +1,4 @@
+import { apiFetch } from "./connectivity";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -55,7 +56,7 @@ export function Glossary({
           q: search.q,
           page: String(search.page),
         });
-        const response = await fetch(endpoint + "?" + params, {
+        const response = await apiFetch(endpoint + "?" + params, {
           cache: "no-store",
           signal: AbortSignal.any([
             controller.signal,
@@ -110,7 +111,7 @@ export function Glossary({
     try {
       const path = entry ? "/" + encodeURIComponent(entry.id) : "";
       const saving = method === "POST" || method === "PUT";
-      const response = await fetch(
+      const response = await apiFetch(
         endpoint +
           path +
           (method === "DELETE" ? "?version=" + entry?.version : ""),

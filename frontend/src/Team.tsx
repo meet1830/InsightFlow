@@ -1,3 +1,4 @@
+import { apiFetch } from "./connectivity";
 import { useState, useEffect, useEffectEvent } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -29,7 +30,7 @@ export function Team({
   const [error, setError] = useState("");
 
   async function request(url: string, options?: RequestInit) {
-    const response = await fetch(url, {
+    const response = await apiFetch(url, {
       cache: "no-store",
       signal: AbortSignal.timeout(8000),
       ...options,

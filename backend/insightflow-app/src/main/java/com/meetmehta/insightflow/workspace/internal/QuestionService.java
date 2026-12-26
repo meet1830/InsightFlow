@@ -357,7 +357,8 @@ class QuestionService {
     return new Failure(HttpStatus.NOT_FOUND, "Resource not found.");
   }
 
-  record Summary(UUID id, String question, Kind type, String state, Instant savedAt) {}
+  record Summary(
+      UUID id, String question, Integer matchVersion, Kind type, String state, Instant savedAt) {}
 
   private record Entry(Summary summary, UUID cursor) {}
 
@@ -365,37 +366,52 @@ class QuestionService {
 
   private static final int PAGE_SIZE = 20;
 
-  History history(UUID cursor) {
+  History history(UUID cursor, String query) {
     UUID owner = access.requireAnalyst();
     // A foreign or unknown cursor resolves to NULL and yields an empty page.
+    // Pick one matching version before paging so older matches cannot reappear.
+    String candidates =
+        query.isEmpty()
+            ? """
+        SELECT h.answer_id, h.conversation_id, h.question, h.answer_type, h.run_state, h.saved_at, h.position_id, h.version
+        FROM answer_history h JOIN conversation c ON c.id=h.conversation_id AND c.latest_version=h.version
+        WHERE h.owner_id = ?
+        """
+            : """
+        SELECT DISTINCT ON (conversation_id) answer_id, conversation_id, question, answer_type, run_state, saved_at, position_id, version
+        FROM answer_history
+        WHERE owner_id = ? AND strpos(lower(question), lower(?)) > 0
+        ORDER BY conversation_id, version DESC
+        """;
+    var args = new java.util.ArrayList<Object>();
+    args.add(owner);
+    if (!query.isEmpty()) args.add(query);
+    java.util.Collections.addAll(args, cursor, Long.MAX_VALUE, owner, cursor, PAGE_SIZE + 1);
     var items =
         db.query(
             """
-        SELECT h.answer_id, h.conversation_id, h.question, h.answer_type,h.run_state, h.saved_at
-        FROM answer_history h JOIN conversation c ON c.id=h.conversation_id AND c.latest_version=h.version
-        WHERE h.owner_id = ? AND position_id < CASE WHEN CAST(? AS uuid) IS NULL
+        WITH matches AS (%s)
+        SELECT answer_id, conversation_id, question, answer_type, run_state, saved_at, version
+        FROM matches WHERE position_id < CASE WHEN CAST(? AS uuid) IS NULL
             THEN ?
             ELSE (SELECT position_id FROM answer_history WHERE owner_id = ? AND answer_id = ?)
         END
         ORDER BY position_id DESC LIMIT ?
-        """,
+        """
+                .formatted(candidates),
             (rs, n) -> {
               var time = rs.getTimestamp("saved_at");
               return new Entry(
                   new Summary(
                       rs.getObject("conversation_id", UUID.class),
                       rs.getString("question"),
+                      query.isEmpty() ? null : rs.getInt("version"),
                       Kind.valueOf(rs.getString("answer_type")),
                       rs.getString("run_state"),
                       time == null ? null : time.toInstant()),
                   rs.getObject("answer_id", UUID.class));
             },
-            owner,
-            cursor,
-            Long.MAX_VALUE,
-            owner,
-            cursor,
-            PAGE_SIZE + 1);
+            args.toArray());
     var summaries = items.stream().limit(PAGE_SIZE).map(Entry::summary).toList();
     return new History(
         summaries, items.size() > PAGE_SIZE ? items.get(PAGE_SIZE - 1).cursor() : null);

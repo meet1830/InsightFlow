@@ -1,3 +1,4 @@
+import { apiFetch } from "./connectivity";
 import { validVersion, type Version } from "./savedAnswer";
 
 export type Turn = { answer: Version; siblings: number[] };
@@ -34,7 +35,7 @@ export async function loadTimeline(
   signal: AbortSignal,
 ): Promise<Turn[]> {
   async function read(path: string) {
-    const response = await fetch(base + path, { cache: "no-store", signal });
+    const response = await apiFetch(base + path, { cache: "no-store", signal });
     if (!response.ok) throw response;
     return response.json();
   }

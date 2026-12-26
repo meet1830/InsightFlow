@@ -526,6 +526,13 @@ class QuestionApiTest extends DatabaseTest {
         .andExpect(jsonPath("$.question").value("Show row 1"));
     revise(url, owner, "{\"expectedVersion\":5,\"baseVersion\":3,\"reply\":\"Show row 1\"}")
         .andExpect(status().isOk());
+    mvc.perform(get(PATH).param("q", " ROW ").with(owner))
+        .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(jsonPath("$.items[0].matchVersion").value(6));
+    mvc.perform(get(PATH).param("q", "row 2").with(owner))
+        .andExpect(jsonPath("$.items[0].matchVersion").value(4));
+    mvc.perform(get(PATH).param("q", "row").with(bob)).andExpect(jsonPath("$.items").isEmpty());
+    mvc.perform(get(PATH).param("q", "%").with(owner)).andExpect(jsonPath("$.items").isEmpty());
     mvc.perform(get(branches).with(owner))
         .andExpect(
             content().json("[0,1,0,1,1,3]", org.springframework.test.json.JsonCompareMode.STRICT));

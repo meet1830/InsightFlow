@@ -87,8 +87,9 @@ class QuestionController {
   }
 
   @GetMapping
-  QuestionService.History history(@RequestParam(required = false) UUID cursor) {
-    return service.history(cursor);
+  QuestionService.History history(
+      @RequestParam(required = false) UUID cursor, @RequestParam(defaultValue = "") String q) {
+    return service.history(cursor, q.strip());
   }
 
   @GetMapping("/{id}")

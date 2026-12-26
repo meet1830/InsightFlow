@@ -61,8 +61,9 @@ function options(
   kind: "LINE" | "BAR",
   points: { label: string | null; exact: string | null }[],
   dark = false,
+  report = false,
 ) {
-  const label = dark ? "#c2d2cd" : "#495b59";
+  const label = dark ? "#bdbdbd" : report ? "#495b59" : "#525252";
   return {
     animation: false,
     grid: { left: 12, right: 18, top: 30, bottom: 12, containLabel: true },
@@ -80,7 +81,9 @@ function options(
       type: "value",
       scale: false,
       axisLabel: { color: label },
-      splitLine: { lineStyle: { color: dark ? "#364340" : "#e3ebe8" } },
+      splitLine: {
+        lineStyle: { color: dark ? "#333333" : report ? "#e3ebe8" : "#e5e5e5" },
+      },
     },
     tooltip: {
       trigger: "axis",
@@ -95,7 +98,7 @@ function options(
     series: [
       {
         type: kind === "LINE" ? "line" : "bar",
-        color: dark ? "#60ceb2" : "#0f766e",
+        color: dark ? "#d4d4d4" : report ? "#0f766e" : "#303030",
         itemStyle: { borderRadius: kind === "BAR" ? [4, 4, 0, 0] : 0 },
         barMaxWidth: 50,
         data: points.map((p) => Number(p.exact)),
@@ -116,7 +119,7 @@ export function chartImage(
     devicePixelRatio: 2,
   });
   try {
-    plot.setOption(options(kind, points));
+    plot.setOption(options(kind, points, false, true));
     return plot.getDataURL({
       type: "png",
       pixelRatio: 2,
