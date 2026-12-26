@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+export WEB_PORT=28081 IDP_PORT=28080 DB_PORT=25432 REDIS_PORT=26379
+export GEMINI_API_KEY=offline OIDC_CLIENT_SECRET=demo-only-client-secret
+mkdir -p performance/results
+if [ ! -f performance/results/realm.json ]; then
+python3 - <<'PY'
+import json
+realm=json.load(open("infra/insightflow-realm.json"))
+analyst=next(user for user in realm["users"] if user["username"]=="analyst")
+for n in range(1,9):
+    user=dict(analyst,username=f"load{n}",email=f"load{n}@example.test")
+    user.pop("id",None)
+    realm["users"].append(user)
+json.dump(realm,open("performance/results/realm.json","w"))
+PY
+fi
+exec docker compose --env-file /dev/null -p insightflow-f025 -f compose.yaml -f compose.performance.yaml "$@"

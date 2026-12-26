@@ -226,7 +226,7 @@ The developer retested and confirmed both fixes, then explicitly approved F024 a
 
 CI observed `?answer=saved` after a delayed submission resolved on the guest screen. The original focused test and two-worker suite passed locally. Passive cleanup can run after the guest screen appears. The conversation hook now aborts during layout cleanup so the existing signal checks reject late results before they can update history. This also starts answer restoration before paint, while network work remains asynchronous.
 
-From `frontend`, `npm test -- ConversationWorkspace -t 'hides foreign' --retry=0` and `npm run verify` passed (74 tests, production build with chunk size warning). The test checks that focus-triggered session loss aborts the pending POST before releasing a response that ignores cancellation. Expect no table and an empty query string. GitHub Actions rerun pending.
+From `frontend`, `npm test -- ConversationWorkspace -t 'hides foreign' --retry=0` and `npm run verify` passed (74 tests, production build with chunk size warning). The test checks that focus-triggered session loss aborts the pending POST before releasing a response that ignores cancellation. Expect no table and an empty query string. The developer confirmed CI passed and merged the fix.
 
 ## Archived email proposal · Deferred
 

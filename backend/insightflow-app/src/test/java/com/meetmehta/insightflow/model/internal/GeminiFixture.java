@@ -3,6 +3,7 @@ package com.meetmehta.insightflow.model.internal;
 import com.google.genai.types.HttpOptions;
 import com.meetmehta.insightflow.model.api.ModelGateway.*;
 import com.sun.net.httpserver.HttpServer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.validation.Validation;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -28,6 +29,8 @@ public abstract class GeminiFixture {
       Executors.newVirtualThreadPerTaskExecutor();
   private final jakarta.validation.ValidatorFactory factory =
       Validation.buildDefaultValidatorFactory();
+
+  protected final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
 
   @BeforeEach
   protected void start() throws Exception {
@@ -87,7 +90,8 @@ public abstract class GeminiFixture {
             enabled, "gemini-3.5-flash-lite", "gemini-embedding-2", Duration.ofSeconds(seconds)),
         factory.getValidator(),
         key,
-        HttpOptions.builder().baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/"));
+        HttpOptions.builder().baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/"),
+        metrics);
   }
 
   @AfterEach

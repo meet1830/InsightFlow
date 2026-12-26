@@ -1,0 +1,39 @@
+services:
+  keycloak:
+    volumes:
+      - ./performance/results/realm.json:/opt/keycloak/data/import/insightflow-realm.json:ro
+  backend:
+    environment:
+      SPRING_PROFILES_ACTIVE: demo,performance
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,prometheus
+      GEMINI_API_KEY: offline
+      MODEL_ENABLED: 'true'
+      MODEL_TIMEOUT: 15s
+    depends_on:
+      model-stub:
+        condition: service_started
+  model-stub:
+    image: python:3.13-alpine
+    command: python -B /stub.py
+    volumes:
+      - ./performance/stub.py:/stub.py:ro
+    ports:
+      - '127.0.0.1:28082:8000'
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ./performance/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - '127.0.0.1:29090:9090'
+  grafana:
+    image: grafana/grafana:12.1.1
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: 'true'
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+    volumes:
+      - ./performance/monitoring/source.yaml:/etc/grafana/provisioning/datasources/source.yaml:ro
+      - ./performance/monitoring/provider.yaml:/etc/grafana/provisioning/dashboards/provider.yaml:ro
+      - ./performance/monitoring/dashboard.json:/var/lib/grafana/dashboards/insightflow.json:ro
+    ports:
+      - '127.0.0.1:23000:3000'

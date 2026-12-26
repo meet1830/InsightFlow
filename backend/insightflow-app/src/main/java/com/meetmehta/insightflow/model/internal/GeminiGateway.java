@@ -7,6 +7,7 @@ import com.google.genai.types.HttpOptions;
 import com.google.genai.types.HttpRetryOptions;
 import com.meetmehta.insightflow.model.api.ModelGateway;
 import com.meetmehta.insightflow.work.api.Cancellation;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.validation.Validator;
 import java.io.InterruptedIOException;
 import java.time.Duration;
@@ -54,13 +55,32 @@ final class GeminiGateway implements ModelGateway, AutoCloseable {
   private final Client client;
   private final GoogleGenAiChatModel model;
 
+  private final MeterRegistry metrics;
+
   @Autowired
   GeminiGateway(
-      ModelSettings settings, Validator validator, @Value("${GEMINI_API_KEY:}") String key) {
-    this(settings, validator, key, HttpOptions.builder());
+      ModelSettings settings,
+      Validator validator,
+      @Value("${GEMINI_API_KEY:}") String key,
+      org.springframework.core.env.Environment env,
+      MeterRegistry metrics) {
+    this(
+        settings,
+        validator,
+        env.matchesProfiles("performance") ? "offline" : key,
+        env.matchesProfiles("performance")
+            ? HttpOptions.builder().baseUrl("http://model-stub:8000/")
+            : HttpOptions.builder(),
+        metrics);
   }
 
-  GeminiGateway(ModelSettings settings, Validator validator, String key, HttpOptions.Builder http) {
+  GeminiGateway(
+      ModelSettings settings,
+      Validator validator,
+      String key,
+      HttpOptions.Builder http,
+      MeterRegistry metrics) {
+    this.metrics = metrics;
     this.settings = settings;
     this.validator = validator;
     if (!settings.enabled() || key.isBlank()) {
@@ -95,7 +115,7 @@ final class GeminiGateway implements ModelGateway, AutoCloseable {
   }
 
   // The SDK skips its HTTP timeout defaults when given a custom client.
-  private static OkHttpClient transport(Duration timeout) {
+  private OkHttpClient transport(Duration timeout) {
     return new OkHttpClient.Builder()
         .callTimeout(timeout)
         .readTimeout(timeout)
@@ -105,6 +125,7 @@ final class GeminiGateway implements ModelGateway, AutoCloseable {
         .addInterceptor(GeminiGateway::retryServerErrors)
         .addNetworkInterceptor(
             chain -> {
+              metrics.counter("insightflow.model.calls").increment();
               var response = chain.proceed(chain.request());
               // OkHttp can replay a 503 with Retry-After: 0 independently of our budget.
               if (response.code() == 503 && "0".equals(response.header("Retry-After")))
@@ -163,6 +184,20 @@ final class GeminiGateway implements ModelGateway, AutoCloseable {
     long start = System.nanoTime();
     Result<T> result = invoke(prompt, input, start);
     var data = result.metadata();
+    metrics
+        .timer(
+            "insightflow.model.duration",
+            "outcome",
+            result instanceof Failure<?> f ? f.reason().name() : "SUCCESS")
+        .record(data.elapsed());
+    if (data.inputTokens() != null)
+      metrics
+          .counter("insightflow.model.tokens", "direction", "input")
+          .increment(data.inputTokens());
+    if (data.outputTokens() != null)
+      metrics
+          .counter("insightflow.model.tokens", "direction", "output")
+          .increment(data.outputTokens());
     LoggerFactory.getLogger(GeminiGateway.class)
         .info(
             "model={} promptVersion={} outcome={} durationMs={} inputTokens={} outputTokens={}",

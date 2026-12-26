@@ -60,6 +60,11 @@ class GeminiGatewayTest extends GeminiFixture {
     assertThat(result).isEqualTo(new Failure<>(reason, result.metadata()));
     assertThat(result.metadata().elapsed()).isPositive();
     assertThat(calls.get()).isOne();
+    assertThat(
+            metrics.get("insightflow.model.duration").tag("outcome", reason.name()).timer().count())
+        .isOne();
+    assertThat(metrics.getMeters())
+        .allSatisfy(m -> assertThat(m.getId().toString()).doesNotContain("sentinel"));
   }
 
   @ParameterizedTest
@@ -76,6 +81,11 @@ class GeminiGatewayTest extends GeminiFixture {
     transientFailures = 2;
     assertThat(gateway.generate(LABEL, "book")).isInstanceOf(Success.class);
     assertThat(calls.get()).isEqualTo(3);
+    assertThat(metrics.get("insightflow.model.calls").counter().count()).isEqualTo(3);
+    assertThat(metrics.get("insightflow.model.duration").tag("outcome", "SUCCESS").timer().count())
+        .isOne();
+    assertThat(metrics.get("insightflow.model.tokens").tag("direction", "input").counter().count())
+        .isEqualTo(12);
   }
 
   @Test

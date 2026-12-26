@@ -13,6 +13,7 @@ import com.meetmehta.insightflow.identity.api.Access;
 import com.meetmehta.insightflow.validation.api.SqlValidator;
 import com.meetmehta.insightflow.validation.api.SqlValidator.ValidatedQuery;
 import com.zaxxer.hikari.HikariDataSource;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
 import java.sql.*;
 import java.time.*;
@@ -36,6 +37,8 @@ class QueryExecutorTest extends DatabaseTest {
   private Connection owner;
   private Statement admin;
 
+  protected final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
+
   @BeforeEach
   void prepare() throws SQLException {
     pool.setJdbcUrl(source.getJdbcUrl());
@@ -52,7 +55,7 @@ class QueryExecutorTest extends DatabaseTest {
     var discovery = mock(SchemaDiscovery.class);
     when(discovery.discover()).thenReturn(List.of(table("orders"), table("execution_sample")));
     validator = new SqlValidator(access, discovery, pool);
-    executor = new QueryExecutor(access, pool);
+    executor = new QueryExecutor(access, pool, metrics);
   }
 
   private SchemaDiscovery.Table table(String name) {
@@ -157,9 +160,10 @@ class QueryExecutorTest extends DatabaseTest {
     assertThatThrownBy(() -> spring.execute(query)).isInstanceOf(AccessDeniedException.class);
     var reader = mock(DataSource.class);
     when(access.requireAnalyst()).thenThrow(new AccessDeniedException("Denied"));
-    assertThatThrownBy(() -> new QueryExecutor(access, reader).execute(query))
+    assertThatThrownBy(() -> new QueryExecutor(access, reader, metrics).execute(query))
         .isInstanceOf(AccessDeniedException.class);
     verifyNoInteractions(reader);
+    assertThat(metrics.find("insightflow.sql.execution.duration").timer()).isNull();
   }
 
   @Test
@@ -196,7 +200,8 @@ class QueryExecutorTest extends DatabaseTest {
     when(connection.createStatement()).thenReturn(settings);
     when(connection.prepareStatement(query.sql())).thenReturn(statement);
     when(statement.executeQuery()).thenThrow(new SQLException("private-diagnostic", "08006"));
-    assertThat(new QueryExecutor(access, reader).execute(query)).isEqualTo(SOURCE_UNAVAILABLE);
+    assertThat(new QueryExecutor(access, reader, metrics).execute(query))
+        .isEqualTo(SOURCE_UNAVAILABLE);
     var calls = inOrder(connection, settings, statement);
     calls.verify(connection).setReadOnly(true);
     calls.verify(connection).setAutoCommit(false);
@@ -247,7 +252,7 @@ class QueryExecutorTest extends DatabaseTest {
     owner.setAutoCommit(false);
     admin.execute("LOCK TABLE execution_sample IN ACCESS EXCLUSIVE MODE");
     try {
-      assertThat(new QueryExecutor(access, pool, 150).execute(query)).isEqualTo(TIMEOUT);
+      assertThat(new QueryExecutor(access, pool, 150, metrics).execute(query)).isEqualTo(TIMEOUT);
     } finally {
       owner.rollback();
     }

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 import com.meetmehta.insightflow.DatabaseTest;
 import com.meetmehta.insightflow.identity.api.Access;
 import com.meetmehta.insightflow.work.api.Cancellation;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -17,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 class InvestigationsTest extends DatabaseTest {
+  private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
   @Autowired JdbcTemplate db;
   private final UUID owner = UUID.randomUUID();
   private final Access access = mock(Access.class);
@@ -60,7 +62,7 @@ class InvestigationsTest extends DatabaseTest {
     var running = version("RUNNING");
     var cancelling = version("CANCELLING");
     version(null);
-    runs = new Investigations(db, access, 1, 1, Duration.ofSeconds(5));
+    runs = new Investigations(db, access, 1, 1, Duration.ofSeconds(5), metrics);
     runs.recover();
     for (var key : java.util.List.of(queued, running, cancelling)) {
       assertThat(runs.progress(key)).isEqualTo(new Investigations.Progress("INTERRUPTED", null, 1));
@@ -75,7 +77,7 @@ class InvestigationsTest extends DatabaseTest {
 
   @Test
   void deadlineAbortsRunningWorkAndExpiresWaitingWorkBeforeItCanStart() throws Exception {
-    runs = new Investigations(db, access, 1, 1, Duration.ofMillis(1000));
+    runs = new Investigations(db, access, 1, 1, Duration.ofMillis(1000), metrics);
     var first = version("QUEUED");
     var second = version("QUEUED");
     var started = new CountDownLatch(1);
@@ -111,6 +113,16 @@ class InvestigationsTest extends DatabaseTest {
           .atMost(Duration.ofSeconds(2))
           .until(() -> runs.progress(second).state().equals("TIMED_OUT"));
       assertThat(secondStarted).isFalse();
+      assertThat(metrics.get("insightflow.investigation.queue.wait").timer().count()).isOne();
+      assertThat(
+              metrics
+                  .get("insightflow.investigation.stage.duration")
+                  .tag("stage", "QUEUED")
+                  .timer()
+                  .count())
+          .isGreaterThanOrEqualTo(1L);
+      assertThat(metrics.get("insightflow.investigation.workers.active").gauge().value())
+          .isEqualTo(1.0);
       assertThat(runs.progress(first).state()).isEqualTo("CANCELLING");
     } finally {
       release.countDown();

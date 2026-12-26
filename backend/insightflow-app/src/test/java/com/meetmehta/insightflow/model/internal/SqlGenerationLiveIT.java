@@ -32,7 +32,9 @@ class SqlGenerationLiveIT {
             new GeminiGateway(
                 settings,
                 factory.getValidator(),
-                System.getenv().getOrDefault("GEMINI_API_KEY", ""))) {
+                System.getenv().getOrDefault("GEMINI_API_KEY", ""),
+                com.google.genai.types.HttpOptions.builder(),
+                new io.micrometer.core.instrument.simple.SimpleMeterRegistry())) {
       var generator =
           new SqlGenerator(mock(Access.class), () -> List.of(table), gateway, q -> List.of());
       var outcome = generator.generate("Show the sales channel for each order");

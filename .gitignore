@@ -66,3 +66,4 @@ test-results/
 dist/
 coverage/
 *.tsbuildinfo
+/performance/results/

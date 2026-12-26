@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+umask 077
+case "${1:-quick}" in
+  quick) export WARMUP=10 MEASURE=45; repetitions=1; scenarios="lookup 4 8 4-slow large" ;;
+  full) export WARMUP=60 MEASURE=300; repetitions=3; scenarios="lookup comparison browser 4 8 4-slow large" ;;
+  *) echo "Usage: performance/benchmark [quick|full]" >&2; exit 2 ;;
+esac
+[ "$#" -le 1 ] || exit 2
+mkdir -p performance/results
+suite=$(mktemp -d "$PWD/performance/results/${1:-quick}-XXXXXX")
+echo "$suite"
+for scenario in $scenarios; do
+  mode=normal
+  if [ "$scenario" = 4-slow ]; then mode=slow; fi
+  batch="$suite/$scenario"
+  mkdir "$batch"
+  repetition=1
+  while [ "$repetition" -le "$repetitions" ]; do
+    log="$batch/$repetition.log"
+    RUN_DIR="$batch/run-$repetition" node performance/playwright/run.ts "${scenario%-slow}" "$mode" > "$log" 2>&1 || { tail -25 "$log"; exit 1; }
+    echo "$scenario repetition $repetition complete"
+    repetition=$((repetition+1))
+  done
+  python3 performance/report.py "$batch"/run-* > "$batch/summary.txt"
+  cat "$batch/summary.txt"
+done

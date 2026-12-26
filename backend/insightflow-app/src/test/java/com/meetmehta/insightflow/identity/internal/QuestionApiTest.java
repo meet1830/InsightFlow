@@ -1283,7 +1283,10 @@ class QuestionApiTest extends DatabaseTest {
   }
 
   @Test
-  void boundsAdmissionRetainsOverloadAndRemovesQueuedWork() throws Exception {
+  void boundsAdmissionRetainsOverloadAndRemovesQueuedWork(
+      @Autowired io.micrometer.core.instrument.MeterRegistry metrics) throws Exception {
+    var rejectedCount = metrics.counter("insightflow.investigation.rejected");
+    double before = rejectedCount.count();
     var started = delayModel(2);
     var urls = new ArrayList<String>();
     for (int i = 0; i < 6; i++) urls.add(accepted("Orders " + i));
@@ -1300,6 +1303,8 @@ class QuestionApiTest extends DatabaseTest {
     mvc.perform(get(PATH + "/" + id).with(owner))
         .andExpect(jsonPath("$.progress.state").value("FAILED"))
         .andExpect(jsonPath("$.detail").value("Investigation queue is full. Retry later."));
+    assertThat(rejectedCount.count()).isEqualTo(before + 1);
+    assertThat(metrics.get("insightflow.investigation.queue.size").gauge().value()).isEqualTo(4);
     for (String url : urls.reversed()) {
       mvc.perform(post(url + "/versions/1/cancel").with(owner).with(csrf()))
           .andExpect(status().isOk());
@@ -1353,23 +1358,52 @@ class QuestionApiTest extends DatabaseTest {
     return session.getId();
   }
 
+  private java.net.http.HttpRequest progressRequest(String url, String session) {
+    String cookie =
+        "SESSION="
+            + Base64.getEncoder()
+                .encodeToString(session.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    return java.net.http.HttpRequest.newBuilder(
+            java.net.URI.create("http://127.0.0.1:" + port + url + "/versions/1/events"))
+        .timeout(java.time.Duration.ofSeconds(4))
+        .header("Cookie", cookie)
+        .header("Accept", "text/event-stream")
+        .build();
+  }
+
+  @Test
+  void simultaneousReconnectsReceiveTheSavedTerminalSnapshot() throws Exception {
+    reply(LATEST);
+    String url = accepted("Latest five orders");
+    waitForState(url, "COMPLETED");
+    String session = sessionForOwner(sessions);
+    var request = progressRequest(url, session);
+    try (var client = java.net.http.HttpClient.newHttpClient()) {
+      var responses =
+          java.util.stream.IntStream.range(0, 12)
+              .mapToObj(
+                  i ->
+                      client.sendAsync(request, java.net.http.HttpResponse.BodyHandlers.ofString()))
+              .toList();
+      for (var future : responses) {
+        var response = future.get(6, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body())
+            .startsWith("id:")
+            .contains("COMPLETED")
+            .doesNotContain("Latest five orders");
+      }
+      assertThat(sessions.findById(session)).isNotNull();
+    }
+  }
+
   @Test
   void realStreamClosesOnSessionLossButWorkSurvivesUntilExplicitCancellation() throws Exception {
     var started = delayModel(1);
     var url = accepted("private question");
     assertThat(started.await(3, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
     String session = sessionForOwner(sessions);
-    String cookie =
-        "SESSION="
-            + Base64.getEncoder()
-                .encodeToString(session.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-    var request =
-        java.net.http.HttpRequest.newBuilder(
-                java.net.URI.create("http://127.0.0.1:" + port + url + "/versions/1/events"))
-            .timeout(java.time.Duration.ofSeconds(4))
-            .header("Cookie", cookie)
-            .header("Accept", "text/event-stream")
-            .build();
+    var request = progressRequest(url, session);
     try (var client = java.net.http.HttpClient.newHttpClient()) {
       var response = client.send(request, java.net.http.HttpResponse.BodyHandlers.ofLines());
       try (var lines = response.body()) {
