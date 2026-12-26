@@ -7,15 +7,15 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 | Item | Status |
 | --- | --- |
 | Milestone | M4 · Deliver and verify |
-| Completed | M1 · Ask and verify (F001–F010, including F003.1), M2 · Explain and remember (F011–F016) and M3 · Investigate and revise (F017–F022), plus F023 and F024 in M4 |
-| Next feature | F025 Reliability and capacity · Backlog |
+| Completed | M1 · Ask and verify (F001–F010, including F003.1), M2 · Explain and remember (F011–F016) and M3 · Investigate and revise (F017–F022), plus F023–F025 in M4 |
+| Next feature | F026 Release and portfolio · Backlog |
 | Pending decisions | None |
 | Pending manual testing | None |
 | Blockers | None known |
 
-**Next action.** Discuss F025 Reliability and capacity when requested. Include private search, long conversation rendering and report downloads in the capacity discussion.
+**Next action.** The developer will push F025 and verify CI. Discuss F026 Release and portfolio when requested.
 
-**CI maintenance · 2026-12-26.** [F024](features/F024-email-delivery.md) now cancels pending conversation requests during unmount. Frontend verification passed locally. GitHub Actions rerun pending.
+**CI maintenance · 2026-12-26.** [F024](features/F024-email-delivery.md) now cancels pending conversation requests during unmount. Frontend verification passed locally. The developer confirmed CI passed and merged the fix.
 
 **Scope change · 2026-12-25.** The developer reassigned F024. Email remains deferred for a future internal or enterprise deployment.
 
@@ -29,7 +29,7 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 
 | Milestone | Features |
 | --- | --- |
-| [M4 Deliver and verify](ROADMAP.md#m4--deliver-and-verify) | F025, F026 |
+| [M4 Deliver and verify](ROADMAP.md#m4--deliver-and-verify) | F026 |
 
 ## Done
 
@@ -69,6 +69,7 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 
 - [F023 Report download](features/F023-report-download.md) — Accepted on 2026-12-25. Browser PDF export of selected saved responses with shared content filters, complete tables and charts.
 - [F024 Conversation improvements](features/F024-email-delivery.md) — Accepted on 2026-12-26. Branching conversations, private search, formatted SQL, monochrome themes, connectivity recovery and a modular frontend with independent scrolling.
+- [F025 Reliability and capacity](features/F025-reliability-and-capacity.md) — Accepted on 2026-12-26. Added monitoring, verified failure recovery and fixed a session race during progress streaming. All five [Quick scenarios](../performance/RESULTS.md) passed. Full remains optional.
 
 ## Tracker maintenance
 

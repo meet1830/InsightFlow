@@ -19,7 +19,9 @@ class GeminiLiveIT {
             new GeminiGateway(
                 settings,
                 factory.getValidator(),
-                System.getenv().getOrDefault("GEMINI_API_KEY", ""))) {
+                System.getenv().getOrDefault("GEMINI_API_KEY", ""),
+                com.google.genai.types.HttpOptions.builder(),
+                new io.micrometer.core.instrument.simple.SimpleMeterRegistry())) {
       var result = gateway.generate(GeminiGatewayTest.LABEL, "A cotton T-shirt");
       assertThat(result).isInstanceOf(Success.class);
     }

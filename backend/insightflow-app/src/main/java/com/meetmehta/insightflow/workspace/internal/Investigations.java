@@ -2,6 +2,7 @@ package com.meetmehta.insightflow.workspace.internal;
 
 import com.meetmehta.insightflow.identity.api.Access;
 import com.meetmehta.insightflow.work.api.Cancellation;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.util.*;
@@ -35,13 +36,16 @@ class Investigations {
   private final ScheduledExecutorService monitor;
   private final Map<Key, Job> jobs = new ConcurrentHashMap<>();
   private final Duration timeout;
+  private final MeterRegistry metrics;
 
   Investigations(
       JdbcTemplate db,
       Access access,
       @Value("${investigation.workers:2}") int count,
       @Value("${investigation.queue:4}") int capacity,
-      @Value("${investigation.timeout:90s}") Duration timeout) {
+      @Value("${investigation.timeout:90s}") Duration timeout,
+      MeterRegistry metrics) {
+    this.metrics = metrics;
     this.db = db;
     this.access = access;
     this.timeout = timeout;
@@ -56,6 +60,9 @@ class Investigations {
             TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(capacity),
             Thread.ofPlatform().name("investigation-", 0).factory());
+    metrics.gauge(
+        "insightflow.investigation.workers.active", workers, ThreadPoolExecutor::getActiveCount);
+    metrics.gauge("insightflow.investigation.queue.size", workers, w -> w.getQueue().size());
     var scheduler = new ScheduledThreadPoolExecutor(Math.max(2, count));
     scheduler.setRemoveOnCancelPolicy(true);
     monitor = scheduler;
@@ -149,6 +156,7 @@ class Investigations {
                 TimeUnit.NANOSECONDS);
       } catch (RejectedExecutionException full) {
         jobs.remove(key, job);
+        metrics.counter("insightflow.investigation.rejected").increment();
         String message = "Investigation queue is full. Retry later.";
         job.fail("FAILED", message);
         LoggerFactory.getLogger(Investigations.class).warn("Investigation queue full");
@@ -172,6 +180,7 @@ class Investigations {
     boolean completed;
     String stage = "QUEUED";
     long entered;
+    final long queued = System.nanoTime();
 
     Job(UUID owner, Key key, long start, Consumer<Job> work) {
       this.owner = owner;
@@ -205,6 +214,9 @@ class Investigations {
       long now = System.nanoTime();
       LoggerFactory.getLogger(Investigations.class)
           .info("stage={} durationMs={} next={}", stage, (now - entered) / 1_000_000, next);
+      metrics
+          .timer("insightflow.investigation.stage.duration", "stage", stage)
+          .record(now - entered, TimeUnit.NANOSECONDS);
       entered = now;
       stage = next;
     }
@@ -240,6 +252,9 @@ class Investigations {
     @Override
     public void run() {
       try {
+        metrics
+            .timer("insightflow.investigation.queue.wait")
+            .record(System.nanoTime() - queued, TimeUnit.NANOSECONDS);
         task.run();
         completed = true;
       } catch (QuestionService.Failure failure) {
@@ -270,6 +285,12 @@ class Investigations {
             reason == null ? "Analysis could not be completed." : reason);
         recordTime(outcome == null ? "FAILED" : outcome);
       } finally {
+        metrics
+            .timer(
+                "insightflow.investigation.duration",
+                "outcome",
+                completed ? "COMPLETED" : outcome == null ? "FAILED" : outcome)
+            .record(System.nanoTime() - start, TimeUnit.NANOSECONDS);
         jobs.remove(key, this);
       }
     }

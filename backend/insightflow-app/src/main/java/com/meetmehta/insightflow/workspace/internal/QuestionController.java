@@ -81,7 +81,8 @@ class QuestionController {
       @PathVariable UUID id,
       @PathVariable int version,
       jakarta.servlet.http.HttpSession session,
-      jakarta.servlet.http.HttpServletResponse response) {
+      jakarta.servlet.http.HttpServletResponse response)
+      throws java.io.IOException {
     response.setHeader("X-Accel-Buffering", "no");
     return streams.open(new Investigations.Key(id, version), session.getId());
   }

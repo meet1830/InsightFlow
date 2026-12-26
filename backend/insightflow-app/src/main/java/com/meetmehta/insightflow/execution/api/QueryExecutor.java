@@ -3,6 +3,7 @@ package com.meetmehta.insightflow.execution.api;
 import com.meetmehta.insightflow.identity.api.Access;
 import com.meetmehta.insightflow.validation.api.SqlValidator.ValidatedQuery;
 import com.meetmehta.insightflow.work.api.Cancellation;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.*;
 import java.time.*;
 import java.util.*;
@@ -18,12 +19,16 @@ public final class QueryExecutor {
   private final DataSource reader;
   private final int timeoutMs;
 
+  private final MeterRegistry metrics;
+
   @Autowired
-  public QueryExecutor(Access access, @Qualifier("analyticsPool") DataSource reader) {
-    this(access, reader, TIMEOUT_MS);
+  public QueryExecutor(
+      Access access, @Qualifier("analyticsPool") DataSource reader, MeterRegistry metrics) {
+    this(access, reader, TIMEOUT_MS, metrics);
   }
 
-  QueryExecutor(Access access, DataSource reader, int timeoutMs) {
+  QueryExecutor(Access access, DataSource reader, int timeoutMs, MeterRegistry metrics) {
+    this.metrics = metrics;
     if (timeoutMs < 1 || timeoutMs > TIMEOUT_MS) throw new IllegalArgumentException();
     this.access = access;
     this.reader = reader;
@@ -67,6 +72,12 @@ public final class QueryExecutor {
 
   public Outcome execute(ValidatedQuery query) {
     access.requireAnalyst();
+    return metrics
+        .timer("insightflow.sql.execution.duration")
+        .record(() -> executeAuthorized(query));
+  }
+
+  private Outcome executeAuthorized(ValidatedQuery query) {
     try (var connection = reader.getConnection()) {
       connection.setReadOnly(true);
       connection.setAutoCommit(false);
