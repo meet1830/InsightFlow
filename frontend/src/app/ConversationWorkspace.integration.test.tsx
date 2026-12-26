@@ -116,6 +116,7 @@ it("distinguishes no matches from a failed request and expires revoked sessions"
 
 it("hides foreign answers and never restores a late response after session loss", async () => {
   history.replaceState(null, "", "/?answer=foreign");
+  let submissionSignal: AbortSignal | null | undefined;
   let resolveLate!: () => void;
   const late = new Promise<Response>((resolve) => {
     resolveLate = () => resolve(Response.json(answer));
@@ -132,7 +133,10 @@ it("hides foreign answers and never restores a late response after session loss"
       }),
     )
     .mockResolvedValueOnce(Response.json({}, { status: 404 }))
-    .mockReturnValueOnce(late)
+    .mockImplementationOnce((_url: string, options: RequestInit) => {
+      submissionSignal = options.signal;
+      return late;
+    })
     .mockResolvedValueOnce(new Response(null, { status: 401 }));
   vi.stubGlobal("fetch", withHistory(fetch));
   render(<AccountPage />);
@@ -140,8 +144,10 @@ it("hides foreign answers and never restores a late response after session loss"
     "This answer is unavailable.",
   );
   ask();
+  expect(submissionSignal?.aborted).toBe(false);
   fireEvent.focus(window);
   expect(await screen.findByText("Sign in or create account")).toBeVisible();
+  expect(submissionSignal?.aborted).toBe(true);
   await act(async () => resolveLate());
   expect(screen.queryByRole("table")).toBeNull();
   expect(location.search).toBe("");
