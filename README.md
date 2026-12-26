@@ -36,6 +36,8 @@ Try an outage in a second terminal.
 
 ## Develop locally
 
+See the [frontend contributor guide](frontend/README.md) for feature boundaries, styling, tests and a walkthrough of a follow-up request.
+
 Stop the full Compose stack first. Start just the dependencies with `docker compose up -d --wait database redis keycloak && docker compose run --rm provision`. Use JDK 25 and Node.js 22.24.0 with npm. The Maven wrapper downloads Maven on first use. Run these commands from the root in separate terminals.
 
 ```sh

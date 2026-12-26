@@ -1,0 +1,184 @@
+.appShell {
+  height: 100dvh;
+  display: flex;
+  overflow: clip;
+  line-height: 1.55;
+}
+.drawer {
+  width: clamp(250px, 21vw, 310px);
+  flex: none;
+  background: var(--sidebar);
+  border-right: 1px solid var(--border);
+  padding: 0 12px;
+  display: flex;
+  flex-direction: column;
+}
+.brand,
+.topbar,
+.themePicker,
+.health {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.brand,
+.topbar {
+  height: 60px;
+  flex: none;
+}
+.brand {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  padding: 0 10px;
+}
+.brand > svg {
+  color: var(--primary);
+}
+.drawer nav {
+  padding-top: 8px;
+}
+.themePicker:hover {
+  background: var(--hover);
+}
+.drawer .accountSlot > a {
+  width: 100%;
+}
+.accountSlot {
+  flex: none;
+  margin-top: auto;
+  border-top: 1px solid var(--border);
+  padding: 10px 0;
+}
+.stage,
+.chatPane:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.topbar {
+  padding: 0 22px;
+  border-bottom: 1px solid var(--border);
+}
+.themePicker {
+  margin-left: auto;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  border-radius: 8px;
+  padding: 6px 9px;
+  gap: 5px;
+}
+.themePicker select {
+  background: transparent;
+  color: inherit;
+}
+.accountSlot .health {
+  width: fit-content;
+  margin: 0 0 8px 6px;
+}
+.health {
+  border: 1px solid var(--border);
+  border-radius: 50px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 500;
+  gap: 6px;
+  color: var(--muted-foreground);
+}
+.health:before {
+  content: "";
+  border-radius: 100%;
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+}
+.health.available {
+  color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 40%, transparent);
+}
+.health.offline,
+.health.unavailable {
+  color: var(--destructive);
+  border-color: currentColor;
+}
+.welcome {
+  margin: auto;
+  width: min(100% - 40px, 760px);
+  text-align: center;
+  overflow: auto;
+  padding: 20px 4px;
+}
+.welcome h1 {
+  font-size: clamp(24px, 3vw, 36px);
+  line-height: 1.2;
+  font-weight: 550;
+  letter-spacing: -0.04em;
+  margin: 16px 0 28px;
+  text-wrap: balance;
+}
+.toolPane {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.toolPane {
+  padding: 28px max(20px, calc((100% - 1060px) / 2));
+}
+.toolPane :is(input, textarea, ul, section, li) {
+  border-color: var(--border);
+}
+.toolPane button[data-slot] {
+  padding: 8px 14px;
+}
+@media (min-width: 768px) {
+  .collapsed .drawer,
+  .brand button {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .drawer {
+    display: none;
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(86vw, 310px);
+    z-index: 11;
+  }
+  .drawerOpen .drawer {
+    display: flex;
+  }
+  .scrim {
+    position: fixed;
+    inset: 0;
+    background: #0006;
+    z-index: 10;
+  }
+  .topbar {
+    height: 52px;
+    padding: 0 10px;
+    gap: 5px;
+  }
+}
+.mobileLogin {
+  display: none;
+}
+@media (max-width: 767px) {
+  .mobileLogin {
+    display: block;
+    white-space: nowrap;
+    color: var(--primary);
+    font-size: 14px;
+    font-weight: 600;
+    padding: 6px;
+  }
+}
+.toolPane :global(.bg-red-700) {
+  color: white;
+}
+.toolPane > section {
+  border-top: none;
+  padding-top: 0;
+}

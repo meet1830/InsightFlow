@@ -66,7 +66,7 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 ### M4 · Deliver and verify
 
 - [F023 Report download](features/F023-report-download.md) — Accepted on 2026-12-25. Browser PDF export of selected saved responses with shared content filters, complete tables and charts.
-- [F024 Conversation improvements](features/F024-email-delivery.md) — Accepted on 2026-12-25. Branching history, per-question versions and the full-screen workspace with responsive navigation and themes. Follow-up accepted on 2026-12-26 for private search, automatic pagination, formatted SQL, monochrome themes and connectivity recovery.
+- [F024 Conversation improvements](features/F024-email-delivery.md) — Accepted on 2026-12-26. Branching conversations, private search, formatted SQL, monochrome themes, connectivity recovery and a modular frontend with independent scrolling.
 
 ## Tracker maintenance
 

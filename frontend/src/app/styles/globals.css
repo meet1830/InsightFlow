@@ -1,0 +1,50 @@
+/* The workspace owns scrolling through its individual panes. */
+html {
+  overflow: hidden;
+  overscroll-behavior-y: none;
+}
+[data-theme="dark"] dialog,
+[data-theme="dark"] .bg-white {
+  background: var(--color-slate-50);
+  color: var(--foreground);
+}
+dialog {
+  background: var(--surface);
+  color: var(--foreground);
+}
+[data-theme="dark"] pre {
+  background: #101010;
+  color: #d4d4d4;
+}
+[data-theme="dark"] .text-red-700,
+[role="alert"] {
+  color: var(--destructive);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+button:not(:disabled),
+select {
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+}
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+dialog button[data-slot] {
+  padding: 8px 14px;
+}
+dialog {
+  border: 1px solid var(--border);
+}
+dialog::backdrop {
+  background: #00000080;
+}
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--primary);
+}

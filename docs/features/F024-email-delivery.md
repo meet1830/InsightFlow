@@ -113,7 +113,7 @@ The backend reads the OIDC name or joins the given and family names for `display
 
 ### Acceptance · 2026-12-25
 
-The developer accepted the full-screen redesign and requested a local commit. Both parts of F024 are complete. F025 should measure the cost of loading and rendering long conversations. The chart bundle size warning remains open.
+The developer accepted the full-screen redesign and requested a local commit. This acceptance covered the first two parts. F025 should measure the cost of loading and rendering long conversations. The chart bundle size warning remains open.
 
 ## 3. History and readability follow-up · Done · 2026-12-26
 
@@ -167,9 +167,60 @@ Opening the SQL details loads sql-formatter and Prism on demand. React renders t
 
 **Interview question.** Why must the database choose one matching version per conversation before applying the page cursor?
 
-### Follow-up acceptance · 2026-12-26
+### Follow-up commit · 2026-12-26
 
-The developer requested a local commit for the completed follow-up. The live Compose outage remains unverified. Carry the chart bundle warning and large-history search cost into F025.
+The developer requested local commit `20e4e46` and clarified that F024 remains open. The live Compose outage remains unverified. Carry the chart bundle warning and large-history search cost into F025.
+
+## 4. Frontend structure and conventions · Done · 2026-12-26
+
+M4 · R1, R4, R5, R6 and the engineering baseline. Build on the current React, TypeScript, Tailwind, shadcn and Vitest setup. Keep behaviour, styling, API contracts, dependencies and backend code unchanged. Developer approved the feature layout, separation of components, hooks, API and model code, scoped styles, import checks, colocated tests and frontend guide on 2026-12-26 to make changes easier to locate and verify.
+
+### Approved approach
+
+- Group application composition and navigation under `app/`. Organize `features/` by account, conversations, glossary, team and reports. Keep history, evidence and charts close to conversations. Retain the configured `components/ui` primitives and `lib` for genuinely shared infrastructure. Keep feature-specific helpers with their callers.
+- Use one named React component per PascalCase TSX file and one custom hook per useName.ts file. Keep private props and short helpers local. Group related contracts and validators in descriptive TS files. Separate network calls, stateful interactions and rendering where they change independently. Keep non-UI code independent of component imports. Pass chart selections to report generation explicitly.
+- Keep Tailwind utilities in JSX. Use the existing CSS entry for imports, theme tokens and base rules. Scope layout and feature styles alongside their owners. Colocate focused tests and preserve integration coverage for cross-component flows.
+- A global folder per file type spreads one change across the tree. A strict file per symbol adds navigation overhead. Prefer feature ownership and split only meaningful responsibilities. Avoid generic services, new state frameworks and arbitrary file length limits.
+
+### Acceptance checks
+
+1. Trace an edit or retry from component through hook and API to the existing endpoint. Verify history, saved branches, stale edits, expired access and draft recovery with focused tests.
+2. Verify report generation and answer validation no longer import UI components. Preserve lazy loading for SQL, charts and PDFs. Confirm chart selection reaches the downloaded report.
+3. Run `npm run verify` in `frontend`. Check desktop and mobile layouts, light and dark themes, navigation, glossary, team, report and connectivity flows. Compare with the pre-refactor build.
+4. Document naming, import direction, styling and test placement in the frontend contributor guide. Keep F024 open until explicit acceptance.
+
+### Frontend refactor handoff · 2026-12-26
+
+See the [frontend contributor guide](../../frontend/README.md) for navigation and a follow-up walkthrough. Application pages connect the five feature modules. The workspace passes report actions into conversation turns. The report feature reads saved versions through a small public contract and passes per-download chart choices to the PDF generator. This keeps UI imports out of data validation and PDF generation at the cost of explicit wiring in the app layer. No new packages, backend changes or API contract changes.
+
+### Frontend refactor verification
+
+- Baseline in `frontend` at `20e4e46` passed `npm run verify` with 69 tests across eight files. Intermediate checks caught import, JSX, type, lint and formatting errors, plus a missing jsdom dialog close stub. Corrected those failures. The final `npm run verify` passed strict TypeScript, ESLint, Prettier, 74 tests across 16 files and Vite. Five new cases cover three API boundaries, composer submission guards and chart selection through PDF generation. SQL, charts and PDF generation still build separately. The chart chunk warning remains at 541.49 kB.
+- A one-off TypeScript import scan found no cycles across 67 production TS and TSX files including type and literal dynamic imports. Four negative ESLint probes rejected shared-to-feature, team-to-account, reports-to-internal-chart and model-to-React imports. These probes and the Chrome harness were local checks outside CI.
+- Headless Chrome with synthetic responses, 48 history entries and five chart answers at 1320 × 800 and 390 × 800 checked theme switching, independent scrolling, drawer, account, guest, glossary, team, SQL switching and PDF blob creation. Five of six baseline captures were byte-identical. Only the fading scrollbar differed in the dark desktop capture. The browser intercepted the download in memory.
+- Live Keycloak, Compose outage recovery, live model calls and visual PDF inspection were not exercised in this refactor. The backend suite was not rerun for this frontend-only revision.
+
+### Long conversation scrolling and spacing · 2026-12-26
+
+With five synthetic answers and SQL expanded, Chrome reproduced a 600 px document scroll when wheeling over the brand. The previous browser check set the inner scroll offsets directly and missed this. Absolutely positioned screen-reader labels used the body as their offset parent. Positioning the thread relatively contained the labels and reduced the document height from 5,050 to 800 px in an 800 px viewport. The root also disables vertical overscroll. Follow-up controls reserve 16 px plus the bottom safe-area inset.
+
+The local Chrome wheel regression failed before the fix and passed after it at 1320 × 800 and 390 × 800. The document and header stayed at zero, the desktop chat and history moved independently by 420 and 450 px, and the gap was 16 px at both widths. Also tested at the bottom of the thread. Physical device insets were not tested. Frontend `npm run verify` passed all 74 tests, type checking, lint, formatting and the production build. The chart chunk warning remains.
+
+### Frontend refactor manual checklist
+
+1. Run `docker compose up --build` from the repository root. Sign in at http://localhost:8081 as an analyst. Check the drawer, profile, composer, and both themes at desktop and mobile widths.
+2. Follow the [history and recovery checks](#follow-up-manual-checklist). Search a branch, edit and retry a question, then restore the original version. Check that switching versions makes no analysis submission.
+3. Open a saved chart, switch the chart type, compare formatted and original SQL, download a PDF and check that the selected chart and original evidence match the visible branch.
+4. Start a glossary draft, return to chat and reopen the glossary. Expect the draft to remain. Verify the team screen is available only with administrator access.
+5. In two tabs, submit a change in one and try saving a stale edit from the other. Expect a conflict and the stale draft to remain available. Reopen the latest version.
+
+6. Expand SQL in a conversation longer than the viewport. Scroll over the InsightFlow brand and header in both directions, including after reaching the end of chat. The header, profile and composer must stay in place. Scroll history and chat separately and check the gap below the follow-up input.
+
+**Interview question.** Why does the app supply the report action to a conversation turn, and how does that prevent a circular dependency while preserving the chart choice?
+
+### Final acceptance · 2026-12-26
+
+The developer retested and confirmed both fixes, then explicitly approved F024 and requested a local commit. F024 is complete. Review the chart bundle warning, private search cost, long conversation rendering and report downloads during F025.
 
 ## Archived email proposal · Deferred
 

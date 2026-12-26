@@ -1,0 +1,55 @@
+[data-theme="dark"] .composer {
+  background: var(--color-slate-50);
+  color: var(--foreground);
+}
+.composer button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.composer {
+  display: flex;
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--color-slate-300);
+  border-radius: 28px;
+  padding: 10px 12px 10px 22px;
+  gap: 10px;
+  align-items: flex-end;
+  box-shadow: 0 3px 14px #00000009;
+  text-align: left;
+}
+.composer:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--accent);
+}
+.composer textarea,
+textarea.composer {
+  resize: none;
+  outline: none;
+  min-width: 0;
+  field-sizing: content;
+  max-height: 23dvh;
+}
+textarea.composer {
+  background: var(--sidebar);
+  padding-block: 16px;
+}
+.composer textarea {
+  padding: 6px 0;
+  flex: 1;
+}
+.composer button {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  height: 36px;
+  width: 36px;
+  justify-content: center;
+  flex: none;
+  border-radius: 50%;
+}
+.composer::placeholder,
+.composer textarea::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
