@@ -12,7 +12,7 @@ import {
   type Version,
 } from "@/features/conversations/model/answer.types";
 import type { Turn } from "@/features/conversations/model/conversationTree";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 export function useConversation(csrfToken: string, onExpired: () => void) {
   const [revision, setRevision] = useState(0);
@@ -99,7 +99,8 @@ export function useConversation(csrfToken: string, onExpired: () => void) {
     }
   }
   const restore = useEffectEvent(request);
-  useEffect(() => {
+  // Abort during unmount so a late response cannot rewrite the guest URL.
+  useLayoutEffect(() => {
     const id = new URLSearchParams(location.search).get("answer");
     if (id) void restore(conversationUrl(id));
     return () => {

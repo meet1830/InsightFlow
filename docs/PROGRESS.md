@@ -15,6 +15,8 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 
 **Next action.** Discuss F025 Reliability and capacity when requested. Include private search, long conversation rendering and report downloads in the capacity discussion.
 
+**CI maintenance · 2026-12-26.** [F024](features/F024-email-delivery.md) now cancels pending conversation requests during unmount. Frontend verification passed locally. GitHub Actions rerun pending.
+
 **Scope change · 2026-12-25.** The developer reassigned F024. Email remains deferred for a future internal or enterprise deployment.
 
 **Retention follow-up.** F011 still physically deletes glossary terms. Plan logical removal separately to meet the database retention decision. Keep removed terms out of search and model retrieval.

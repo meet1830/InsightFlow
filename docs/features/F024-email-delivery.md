@@ -222,6 +222,12 @@ The local Chrome wheel regression failed before the fix and passed after it at 1
 
 The developer retested and confirmed both fixes, then explicitly approved F024 and requested a local commit. F024 is complete. Review the chart bundle warning, private search cost, long conversation rendering and report downloads during F025.
 
+### Post-merge CI follow-up · 2026-12-26
+
+CI observed `?answer=saved` after a delayed submission resolved on the guest screen. The original focused test and two-worker suite passed locally. Passive cleanup can run after the guest screen appears. The conversation hook now aborts during layout cleanup so the existing signal checks reject late results before they can update history. This also starts answer restoration before paint, while network work remains asynchronous.
+
+From `frontend`, `npm test -- ConversationWorkspace -t 'hides foreign' --retry=0` and `npm run verify` passed (74 tests, production build with chunk size warning). The test checks that focus-triggered session loss aborts the pending POST before releasing a response that ignores cancellation. Expect no table and an empty query string. GitHub Actions rerun pending.
+
 ## Archived email proposal · Deferred
 
 Owners can download and share PDFs manually. Revisit email for internal or enterprise communication under a future feature ID. The following notes are historical only.
