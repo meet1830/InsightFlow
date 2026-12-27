@@ -67,3 +67,12 @@ dist/
 coverage/
 *.tsbuildinfo
 /performance/results/
+
+### Terraform local state, plans and operator inputs ###
+.terraform/
+*.tfstate*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash.log
+/.release/
