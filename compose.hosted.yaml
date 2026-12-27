@@ -1,0 +1,137 @@
+services:
+  database:
+    mem_limit: 256m
+    memswap_limit: 256m
+    command: postgres -c shared_buffers=64MB
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: insightflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      APP_PASSWORD: ${DB_PASSWORD:?}
+      READER_PASSWORD: ${ANALYTICS_PASSWORD:?}
+      IDENTITY_PASSWORD: ${KC_PASSWORD:?}
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./infra/analytics:/fixtures:ro
+      - ./infra/hosted/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "insightflow"]
+      interval: 3s
+      retries: 40
+  redis:
+    mem_limit: 64m
+    memswap_limit: 64m
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?}
+    volumes:
+      - redis:/data
+    command: ["sh", "-ec", 'exec redis-server --requirepass "$$REDISCLI_AUTH" --save "" --appendonly yes']
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+  keycloak:
+    mem_limit: 576m
+    memswap_limit: 576m
+    image: quay.io/keycloak/keycloak:26.8.2
+    restart: unless-stopped
+    command: start --import-realm
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      JAVA_OPTS_APPEND: -XX:ActiveProcessorCount=2
+      JAVA_OPTS_KC_HEAP: -Xms64m -Xmx224m
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://database:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KC_PASSWORD:?}
+      KC_DB_POOL_MAX_SIZE: 8
+      KC_CACHE: local
+      KC_HOSTNAME: ${WEB_ORIGIN:?}
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?}
+    volumes:
+      - ./secrets/hosted/realm.json:/opt/keycloak/data/import/realm.json:ro
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/9000
+          printf 'GET /health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+          grep -q '200 OK' <&3
+      interval: 5s
+      retries: 36
+  backend:
+    mem_limit: 576m
+    memswap_limit: 576m
+    build: ./backend/insightflow-app
+    restart: unless-stopped
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx256m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC
+      DB_URL: jdbc:postgresql://database:5432/insightflow
+      DB_PASSWORD: ${DB_PASSWORD:?}
+      ANALYTICS_URL: jdbc:postgresql://database:5432/insightflow_analytics
+      ANALYTICS_PASSWORD: ${ANALYTICS_PASSWORD:?}
+      ANALYTICS_SYNTHETIC: "true"
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?}
+      OIDC_ISSUER: ${WEB_ORIGIN:?}/realms/insightflow
+      IDENTITY_INTERNAL: http://keycloak:8080/realms/insightflow
+      WEB_ORIGIN: ${WEB_ORIGIN:?}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?}
+      ADMIN_SUBJECT: ${ADMIN_SUBJECT:?}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?}
+    depends_on:
+      redis:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    stop_grace_period: 35s
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/8080
+          printf 'GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+          grep -q '"status":"UP"' <&3
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  frontend:
+    mem_limit: 64m
+    memswap_limit: 64m
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      NGINX_WORKER_PROCESSES: 1
+  proxy:
+    mem_limit: 64m
+    memswap_limit: 64m
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      WEB_ORIGIN: ${WEB_ORIGIN:?}
+    volumes:
+      - ./infra/hosted/Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls:/data
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
+volumes:
+  database:
+  tls:
+  redis:

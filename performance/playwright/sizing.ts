@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { root, api, login, sleep, stub } from "./common.ts";
 
+const hosted = process.argv.includes("--hosted");
 const expected = execFileSync(
-  root + "performance/sizing",
+  root + (hosted ? "performance/hosted" : "performance/sizing"),
   [
     "exec",
     "-T",
@@ -12,7 +13,7 @@ const expected = execFileSync(
     "psql",
     "-XAt",
     "-U",
-    "insightflow",
+    hosted ? "postgres" : "insightflow",
     "-d",
     "insightflow_analytics",
     "-c",
@@ -32,8 +33,8 @@ const browser = await chromium.launch(
 );
 try {
   const users = await Promise.all([
-    login(browser, 1),
-    login(browser, 2),
+    login(browser, 1, hosted),
+    login(browser, 2, hosted),
   ]);
   const question =
     "Investigate yearly order counts, compare 2026 against 2025 in Asia/Kolkata.";
@@ -64,7 +65,7 @@ try {
   assert.deepEqual(states, Array(jobs.length).fill("RUNNING"));
   const loginStart = Date.now();
   const [, ...results] = await Promise.all([
-    login(browser, 3).then(() =>
+    login(browser, 3, hosted).then(() =>
       console.log("Fresh login ms", Date.now() - loginStart),
     ),
     ...jobs.map(async ({ request, path }) => {

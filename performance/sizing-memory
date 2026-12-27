@@ -1,9 +1,15 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+stack=performance/sizing
+extra=
+if [ "${1:-}" = --hosted ]; then
+  stack=performance/hosted
+  extra=proxy
+fi
 echo 'service current_MiB peak_MiB limit_MiB anon_MiB max_events oom oom_kill'
-for service in backend keycloak database frontend redis model-stub; do
-  performance/sizing exec -T "$service" sh -ec '
+for service in backend keycloak database frontend redis model-stub $extra; do
+  "$stack" exec -T "$service" sh -ec '
     cd /sys/fs/cgroup
     cat memory.current memory.peak memory.max memory.stat memory.events
   ' | awk -v service="$service" '

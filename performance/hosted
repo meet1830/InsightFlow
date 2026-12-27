@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+unset WEB_ORIGIN ADMIN_EMAIL ADMIN_SUBJECT ADMIN_PASSWORD DB_PASSWORD POSTGRES_PASSWORD ANALYTICS_PASSWORD KC_PASSWORD REDIS_PASSWORD OIDC_CLIENT_SECRET GEMINI_API_KEY
+exec docker compose --env-file secrets/trial/.env -p insightflow-https -f compose.hosted.yaml -f compose.trial.yaml "$@"

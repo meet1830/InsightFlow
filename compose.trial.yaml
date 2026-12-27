@@ -1,0 +1,22 @@
+services:
+  proxy:
+    ports: !override ["127.0.0.1:28443:28443"]
+  keycloak:
+    volumes:
+      - ./secrets/trial/realm.json:/opt/keycloak/data/import/realm.json:ro
+  backend:
+    environment:
+      SPRING_PROFILES_ACTIVE: performance
+      GEMINI_API_KEY: offline
+    depends_on:
+      model-stub:
+        condition: service_started
+  model-stub:
+    image: python:3.13-alpine
+    mem_limit: 64m
+    memswap_limit: 64m
+    command: python -B /stub.py
+    volumes:
+      - ./performance/stub.py:/stub.py:ro
+    ports:
+      - '127.0.0.1:28082:8000'

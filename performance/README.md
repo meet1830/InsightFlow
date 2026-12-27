@@ -61,3 +61,24 @@ performance/sizing down
 ```
 
 Expect two matching yearly count pairs, a third successful login and no OOM events. The script uses a three-second offline response delay per call and checks that another user cannot read the first user's work. Repeat the Node command to exercise warm sessions with new logins. To test recovery, run `performance/sizing restart backend`, wait for health and repeat. The memory report reads each live container separately. Peaks include file cache and can occur at different times. The max counter tracks limit pressure, even if reclaim succeeds. See [F028](../docs/features/F028-aws-deployment.md) for limitations.
+
+## F028 HTTPS trial
+
+Use the same prerequisites as the memory trial and Docker Compose 2.24.4+ for port replacement. Stop the other performance stacks first because they share the fixture port. From the repository root run the following with Chrome installed.
+
+```sh
+# First use only. Reuse this installation's generated credentials on subsequent runs.
+python3 infra/hosted/configure.py --local
+performance/hosted up -d --build --wait
+performance/hosted exec -T proxy cat /data/caddy/pki/authorities/local/root.crt > secrets/trial/root.pem
+curl -fsS --cacert secrets/trial/root.pem https://localhost:28443/api/health
+performance/sizing-memory --hosted
+CHROME=1 node performance/playwright/sizing.ts --hosted
+CHROME=1 node performance/playwright/hosted.ts
+performance/sizing-memory --hosted
+performance/hosted down
+```
+
+Expect UP, two simultaneous investigations across two analyst sessions, two matching 12,568 and 11,585 count pairs, a successful third login, no OOM events and a registration-to-logout pass. Only the local test browser contexts ignore certificate errors. Curl independently validates the hostname and certificate against the lab root. Do not install the root system-wide. For recovery, repeat from the up command without rebuilding or replacing secrets. Retain the original root and verify it still works. Down keeps the synthetic data and TLS volumes.
+
+For manual testing, open https://localhost:28443 in an isolated browser profile, register a synthetic address, ask “Investigate yearly order counts, compare 2026 against 2025 in Asia/Kolkata.” and sign out. Expect a local certificate warning in a browser without the test root. The local model only recognizes the two fixture question prefixes. A different question should fail without exposing provider details. See [the deployment record](../docs/features/F028-aws-deployment.md) for the hosted configuration and remaining launch gates.
