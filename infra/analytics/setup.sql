@@ -43,7 +43,15 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO analytics_re
 SELECT to_regclass('public.orders') IS NULL AS initialize
 \gset
 \if :initialize
-    \i /fixtures/V1.sql
+    \i /fixtures/V2.sql
+\else
+    DO $$
+    BEGIN
+        IF NOT EXISTS (SELECT FROM information_schema.columns
+                       WHERE table_schema='public' AND table_name='orders' AND column_name='created_at') THEN
+            RAISE EXCEPTION 'Old analytics seed detected. See README Analytics demo for the explicit analytics-only rebuild.';
+        END IF;
+    END $$;
 \endif
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO analytics_reader;
 COMMIT;

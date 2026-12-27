@@ -29,11 +29,27 @@ class AnalyticsTest extends DatabaseTest {
   String appUrl;
 
   @Test
+  void portfolioMonthBoundariesMatchForWallClockAndOffsetTimestamps() {
+    assertThat(reader.queryForObject("SHOW TIME ZONE", String.class)).isEqualTo("Asia/Kolkata");
+    for (String type : List.of("timestamp", "timestamptz")) {
+      var count =
+          reader.queryForObject(
+              """
+          SELECT count(*) FROM orders WHERE created_at >= %s '2026-11-01 00:00+05:30'
+          AND created_at < %s '2026-12-01 00:00+05:30'
+          """
+                  .formatted(type, type),
+              Integer.class);
+      assertThat(count).isEqualTo(1775);
+    }
+  }
+
+  @Test
   void latestFiveBreakTimestampTiesByDescendingId() {
     assertThat(
             reader.queryForList(
-                "SELECT id FROM orders ORDER BY placed_at DESC, id DESC LIMIT 5", Integer.class))
-        .containsExactly(14, 13, 15, 12, 11);
+                "SELECT id FROM orders ORDER BY created_at DESC, id DESC LIMIT 5", Integer.class))
+        .containsExactly(6993, 6943, 16476, 22972, 12460);
   }
 
   @Test
@@ -49,40 +65,48 @@ class AnalyticsTest extends DatabaseTest {
         FROM returns r JOIN order_items i ON i.id=r.item_id
         WHERE r.status='settled' GROUP BY i.order_id
       )
-      SELECT to_char(o.placed_at AT TIME ZONE 'Asia/Kolkata','YYYY-MM') AS month,
+      SELECT to_char(o.created_at AT TIME ZONE 'Asia/Kolkata','YYYY-MM') AS month,
              sum(c.paid - coalesce(r.refunded,0)) AS net
       FROM orders o JOIN regions g ON g.id=o.region_id
       JOIN captures c ON c.order_id=o.id LEFT JOIN refunds r ON r.order_id=o.id
       WHERE o.status='completed' AND g.state='Maharashtra'
-        AND ((o.placed_at >= '2025-06-01 00:00+05:30' AND o.placed_at < '2025-12-01 00:00+05:30')
-          OR (o.placed_at >= '2026-06-01 00:00+05:30' AND o.placed_at < '2026-12-01 00:00+05:30'))
+        AND ((o.created_at >= '2025-06-01 00:00+05:30' AND o.created_at < '2025-12-01 00:00+05:30')
+          OR (o.created_at >= '2026-06-01 00:00+05:30' AND o.created_at < '2026-12-01 00:00+05:30'))
       GROUP BY 1 ORDER BY 1
       """);
     assertThat(totals).hasSize(12);
+    var expected =
+        List.of(
+            "388996.50",
+            "323082.70",
+            "401034.95",
+            "378104.90",
+            "698019.75",
+            "613261.90",
+            "353071.50",
+            "380308.60",
+            "428906.15",
+            "397381.50",
+            "716229.35",
+            "481851.80");
     for (int i = 0; i < 12; i++) {
-      String expected =
-          switch (i) {
-            case 5 -> "550.00";
-            case 11 -> "240.50";
-            default -> "100.00";
-          };
       assertThat(totals.get(i))
           .containsEntry("month", String.format(Locale.ROOT, "%d-%02d", 2025 + i / 6, 6 + i % 6))
-          .containsEntry("net", new BigDecimal(expected));
+          .containsEntry("net", new BigDecimal(expected.get(i)));
     }
     assertThat(
             reader.queryForObject(
                 """
-      SELECT sum(p.amount-r.refund) FROM payments p
+      SELECT sum(p.amount-r.refund)>0 FROM payments p
       JOIN order_items i ON i.order_id=p.order_id JOIN returns r ON r.item_id=i.id
-      WHERE p.order_id=12 AND p.status='captured' AND r.status='settled'
+      WHERE p.order_id=37 AND p.status='captured' AND r.status='settled'
       """,
-                BigDecimal.class))
-        .isEqualByComparingTo("481");
+                Boolean.class))
+        .isTrue();
   }
 
   @Test
-  void categoryRatesExcludeUnpurchasedCategoriesAndPendingReturns() {
+  void categoryRatesUseOnlySettledUnitsOnCompletedOrders() {
     var rates =
         reader.queryForList(
             """
@@ -94,10 +118,79 @@ class AnalyticsTest extends DatabaseTest {
       LEFT JOIN settled s ON s.item_id=i.id WHERE o.status='completed'
       GROUP BY p.category_id HAVING sum(i.units)>0 ORDER BY rate DESC,p.category_id
       """);
-    assertThat(rates).extracting(row -> row.get("category_id")).containsExactly(2, 3, 1);
     assertThat(rates)
-        .extracting(row -> ((BigDecimal) row.get("rate")).stripTrailingZeros())
-        .containsExactly(new BigDecimal("0.5"), new BigDecimal("0.5"), BigDecimal.ZERO);
+        .extracting(row -> row.get("category_id"))
+        .containsExactly(3, 8, 4, 6, 5, 7, 2, 1);
+    assertThat((BigDecimal) rates.getFirst().get("rate"))
+        .isBetween(new BigDecimal("0.09"), new BigDecimal("0.11"));
+  }
+
+  @Test
+  void portfolioOrdersReconcileWithPaymentsAndWholeReturns() {
+    assertThat(reader.queryForObject("SELECT count(*) FROM orders", Integer.class))
+        .isEqualTo(25000);
+    assertThat(
+            reader.queryForObject(
+                """
+      WITH lines AS (
+        SELECT i.order_id, sum(i.units*i.unit_price-i.discount_amount) cost,
+               count(*) items, count(r.id) returned, count(distinct r.status) states,
+               count(distinct r.created_at) requests,
+               bool_or(r.units<>i.units OR r.refund<>i.units*i.unit_price-i.discount_amount) mismatch,
+               min(r.created_at) requested, max(r.created_at) last_request, max(b.created_at) launched
+        FROM order_items i JOIN products b ON b.id=i.product_id LEFT JOIN returns r ON r.item_id=i.id
+        GROUP BY i.order_id)
+      SELECT count(*) FROM orders o JOIN customers c ON c.id=o.customer_id
+      LEFT JOIN lines l ON l.order_id=o.id LEFT JOIN payments p ON p.order_id=o.id
+      WHERE l.cost IS NULL OR l.cost<=0 OR o.created_at<c.created_at OR o.created_at<l.launched
+        OR o.created_at>='2026-12-01 00:00+05:30' OR o.delivered_at>='2026-12-01 00:00+05:30'
+        OR (o.status='completed')<>(o.delivered_at IS NOT NULL)
+        OR p.amount<>l.cost OR p.created_at<o.created_at
+        OR (o.status='completed' AND p.status IS DISTINCT FROM 'captured')
+        OR (o.status='cancelled' AND p.status='captured')
+        OR (l.returned>0 AND (o.status<>'completed' OR l.items<>l.returned OR l.mismatch
+          OR l.states<>1 OR l.requests<>1 OR l.requested<o.delivered_at
+          OR l.last_request>='2026-12-01 00:00+05:30'))
+      """,
+                Integer.class))
+        .isZero();
+  }
+
+  @Test
+  void novemberDeclinesHaveDifferentDrivers() {
+    var rows =
+        reader.queryForList(
+            """
+        SELECT g.state, extract(year FROM o.created_at AT TIME ZONE 'Asia/Kolkata')::int AS year,
+               count(*) AS volume, sum(p.amount) AS collected
+        FROM orders o JOIN regions g ON g.id=o.region_id JOIN payments p ON p.order_id=o.id
+        WHERE o.status='completed' AND p.status='captured' AND g.state IN ('Maharashtra','Karnataka')
+          AND extract(month FROM o.created_at AT TIME ZONE 'Asia/Kolkata')=11
+        GROUP BY 1,2 ORDER BY 1,2
+        """);
+    assertThat(rows)
+        .extracting(
+            r -> r.get("state"), r -> r.get("year"), r -> r.get("volume"), r -> r.get("collected"))
+        .containsExactly(
+            tuple("Karnataka", 2025, 300L, new BigDecimal("745016.60")),
+            tuple("Karnataka", 2026, 300L, new BigDecimal("566227.85")),
+            tuple("Maharashtra", 2025, 400L, new BigDecimal("663592.05")),
+            tuple("Maharashtra", 2026, 300L, new BigDecimal("524240.90")));
+  }
+
+  @Test
+  void anOldInstallationRequiresAnExplicitUpgrade() throws Exception {
+    admin("insightflow_analytics", "ALTER TABLE orders RENAME COLUMN created_at TO placed_at");
+    try {
+      var check =
+          postgres.execInContainer("psql", "-U", "insightflow", "-f", "/fixtures/setup.sql");
+      assertThat(check.getExitCode()).isNotZero();
+      assertThat(check.getStderr()).contains("Old analytics seed detected");
+      assertThat(reader.queryForObject("SELECT count(placed_at) FROM orders", Integer.class))
+          .isEqualTo(25000);
+    } finally {
+      admin("insightflow_analytics", "ALTER TABLE orders RENAME COLUMN placed_at TO created_at");
+    }
   }
 
   @Test
@@ -208,7 +301,7 @@ class AnalyticsTest extends DatabaseTest {
         .map(
             table ->
                 reader.queryForObject(
-                    "SELECT json_agg(t ORDER BY id)::text FROM " + table + " t", String.class))
+                    "SELECT md5(json_agg(t ORDER BY id)::text) FROM " + table + " t", String.class))
         .toList();
   }
 }

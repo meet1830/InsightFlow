@@ -1,5 +1,7 @@
+import { useRef } from "react";
 import { AppShell } from "@/app/layout/AppShell";
 import { WelcomeScreen } from "@/app/layout/WelcomeScreen";
+import { Explore, FollowUp } from "@/features/exploration/Explore";
 import { Button } from "@/components/ui/button";
 import type { Session } from "@/features/account/session.types";
 import { ConversationTurn } from "@/features/conversations/components/ConversationTurn";
@@ -44,6 +46,12 @@ export function ConversationWorkspace({
     setReply,
     visibleAnswers,
   } = state;
+  const composer = useRef<HTMLTextAreaElement>(null);
+  function choose(text: string) {
+    if (view) setReply(text);
+    else setQuestion(text);
+    composer.current?.focus();
+  }
   return (
     <AppShell
       session={session}
@@ -69,8 +77,13 @@ export function ConversationWorkspace({
       }}
     >
       {!view && (
-        <WelcomeScreen>
+        <WelcomeScreen
+          onChoose={choose}
+          pending={pending}
+          onExpired={onExpired}
+        >
           <QuestionComposer
+            inputRef={composer}
             initial
             value={question}
             onChange={setQuestion}
@@ -121,6 +134,25 @@ export function ConversationWorkspace({
         </div>
       )}
       <div className={styles.chatControls}>
+        {view && (
+          <Explore
+            compact
+            onChoose={
+              !editing && view.type !== "UNCONFIRMED" && view.type !== "FAILED"
+                ? choose
+                : undefined
+            }
+            pending={pending}
+            onExpired={onExpired}
+          />
+        )}
+        {view?.type === "TABLE" && !editing && (
+          <FollowUp
+            question={view.question}
+            onChoose={choose}
+            pending={pending}
+          />
+        )}
         {error && (
           <p role="alert" className="text-red-700">
             {error}
@@ -135,6 +167,7 @@ export function ConversationWorkspace({
           view.type !== "UNCONFIRMED" &&
           view.type !== "FAILED" && (
             <QuestionComposer
+              inputRef={composer}
               value={reply}
               onChange={setReply}
               pending={pending}

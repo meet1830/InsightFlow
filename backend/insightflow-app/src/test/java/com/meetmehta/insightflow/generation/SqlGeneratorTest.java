@@ -36,7 +36,7 @@ class SqlGeneratorTest extends GeminiFixture {
                     "sentinel-comment",
                     List.of(
                         new Column("id", "bigint", false, null),
-                        new Column("placed_at", "timestamptz", false, null)),
+                        new Column("created_at", "timestamptz", false, null)),
                     List.of(new Key("orders_pkey", true, List.of("id"))),
                     List.of())));
   }
@@ -45,14 +45,14 @@ class SqlGeneratorTest extends GeminiFixture {
   void returnsOrderedParametersAndStableProjection(CapturedOutput logs) {
     reply(
         """
-      {"type":"SQL","usedRefs":[],"sql":"SELECT id, placed_at FROM public.orders ORDER BY placed_at DESC, id DESC LIMIT ?",
+      {"type":"SQL","usedRefs":[],"sql":"SELECT id, created_at FROM public.orders ORDER BY created_at DESC, id DESC LIMIT ?",
        "parameters":[{"type":"INTEGER","value":5}],"assumptions":[]}
       """,
         true);
     var candidate = (Candidate) generator.generate("Latest five orders");
-    assertThat(candidate.sql()).endsWith("ORDER BY placed_at DESC, id DESC LIMIT ?");
+    assertThat(candidate.sql()).endsWith("ORDER BY created_at DESC, id DESC LIMIT ?");
     assertThat(candidate.parameters()).containsExactly(new Parameter(Parameter.Type.INTEGER, 5));
-    assertThat(candidate.metadata().version()).isEqualTo("sql-generation-v13");
+    assertThat(candidate.metadata().version()).isEqualTo("sql-generation-v14");
     assertThat(request)
         .contains("Latest five orders", "sentinel-comment", "orders_pkey", "timestamptz");
     var json = new tools.jackson.databind.json.JsonMapper();
@@ -111,7 +111,7 @@ class SqlGeneratorTest extends GeminiFixture {
   void decodesFilterValuesInOrder() {
     reply(
         """
-      {"type":"SQL","usedRefs":[],"sql":"SELECT id FROM public.orders WHERE placed_at >= ? AND id > ?",
+      {"type":"SQL","usedRefs":[],"sql":"SELECT id FROM public.orders WHERE created_at >= ? AND id > ?",
        "parameters":[{"type":"TIMESTAMP","value":"2026-11-01T00:00:00+05:30"},{"type":"INTEGER","value":12}],
        "assumptions":["India time"]}
       """,
@@ -260,6 +260,28 @@ class SqlGeneratorTest extends GeminiFixture {
   }
 
   @Test
+  void aReviewCanRepeatAssumptionsButOnlyReturnsCitations() {
+    var stop =
+        review(
+            """
+        {"type":"FINISH","assumptions":["Repeated prose"],"findings":[{"check":1,"row":1,"column":1}]}
+        """);
+    assertThat(stop.reason()).isEqualTo("FINISH");
+    assertThat(stop.findings()).containsExactly(new Selection(1, 1, 1, null));
+  }
+
+  @Test
+  void aMissingEventCanBeClarifiedWithExtraAlternatives() {
+    reply(
+        """
+      {"type":"CLARIFICATION","question":"Settlement dates are unavailable. Use request dates?",
+       "assumptions":[],"usedRefs":[],"parameters":[],"clarificationPoints":["Use request date"]}
+      """,
+        true);
+    assertThat(generator.generate("Most recent settlements")).isInstanceOf(Clarification.class);
+  }
+
+  @Test
   void returnsOnlyClarification() {
     reply(
         """
@@ -357,7 +379,7 @@ class SqlGeneratorTest extends GeminiFixture {
   private void failsOnce(Reason reason) {
     var failure = (ModelFailure) generator.generate("Latest orders");
     assertThat(failure.reason()).isEqualTo(reason);
-    assertThat(failure.metadata().version()).isEqualTo("sql-generation-v13");
+    assertThat(failure.metadata().version()).isEqualTo("sql-generation-v14");
     assertThat(calls.get()).isOne();
   }
 
@@ -396,7 +418,7 @@ class SqlGeneratorTest extends GeminiFixture {
   void materialAmbiguityCanReturnAProvisionalRankingWithoutAProposal() {
     reply(
         """
-      {"type":"SQL","usedRefs":[],"sql":"SELECT id FROM public.orders ORDER BY placed_at DESC, id DESC",
+      {"type":"SQL","usedRefs":[],"sql":"SELECT id FROM public.orders ORDER BY created_at DESC, id DESC",
        "parameters":[],"assumptions":["Latest by placement time"],"clarificationPoints":["Payment time can change the order."]}
       """,
         true);

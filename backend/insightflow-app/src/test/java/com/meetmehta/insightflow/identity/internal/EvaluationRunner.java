@@ -204,8 +204,8 @@ abstract class EvaluationRunner extends DatabaseTest {
     report.put("mode", mode);
     report.put("revision", revision);
     report.put("started", started.toString());
-    report.put("benchmark", "v1");
-    report.put("dataset", "PostgreSQL 17 / infra/analytics/V1.sql");
+    report.put("benchmark", "v2");
+    report.put("dataset", "PostgreSQL 17 / infra/analytics/V2.sql");
     report.put("glossary", "v1 / " + TERM + " = " + DEFINITION);
     report.put("retrieval", "Full authorized schema and shared term lookup");
     report.put("model", live ? model : "scripted gateway");

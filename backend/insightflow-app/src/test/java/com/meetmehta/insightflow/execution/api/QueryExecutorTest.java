@@ -100,8 +100,10 @@ class QueryExecutorTest extends DatabaseTest {
 
   @Test
   void latestOrdersUseBoundLimitAndStableOrdering() {
-    var result = read("SELECT id FROM public.orders ORDER BY placed_at DESC, id DESC LIMIT ?", 5);
-    assertThat(result.rows()).extracting(List::getFirst).containsExactly(14, 13, 15, 12, 11);
+    var result = read("SELECT id FROM public.orders ORDER BY created_at DESC, id DESC LIMIT ?", 5);
+    assertThat(result.rows())
+        .extracting(List::getFirst)
+        .containsExactly(6993, 6943, 16476, 22972, 12460);
     assertThat(result.truncated()).isFalse();
     assertThat(result.columns()).containsExactly(new Column("id", Types.INTEGER, "int4"));
   }

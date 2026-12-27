@@ -16,6 +16,6 @@ class AiEvaluationTest extends EvaluationRunner {
   void executableJoinCanCountAnOrderTwice() throws Exception {
     var score = run(new EvaluationCases(json, false).doubleCount(), false);
     assertThat(score.completed).isOne();
-    assertThat(score.errors).singleElement().asString().contains("expected 16, received 17");
+    assertThat(score.errors).singleElement().asString().contains("expected 25000, received 47871");
   }
 }

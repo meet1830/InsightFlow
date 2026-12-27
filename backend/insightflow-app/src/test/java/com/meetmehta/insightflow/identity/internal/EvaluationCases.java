@@ -3,7 +3,7 @@ package com.meetmehta.insightflow.identity.internal;
 import java.util.*;
 import tools.jackson.databind.ObjectMapper;
 
-/** Frozen synthetic benchmark v1. Only questions go to the API. References run separately. */
+/** Synthetic benchmark v2. Only questions go to the API. References run separately. */
 final class EvaluationCases {
   enum Goal {
     CALCULATION,
@@ -99,9 +99,9 @@ final class EvaluationCases {
             turn(
                 "Count all orders placed in June 2026 Asia/Kolkata.",
                 "Give just the number of orders, regardless of status, placed during June 2026 by Indian local time.",
-                "SELECT count(id) FROM public.orders WHERE (placed_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN '2026-06-01' AND '2026-06-30'",
+                "SELECT count(id) FROM public.orders WHERE (created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN '2026-06-01' AND '2026-06-30'",
                 sql(
-                    COUNT + " WHERE placed_at>=? AND placed_at<?",
+                    COUNT + " WHERE created_at>=? AND created_at<?",
                     "2026-06-01T00:00+05:30",
                     "2026-07-01T00:00+05:30"))));
     cases.add(
@@ -111,9 +111,9 @@ final class EvaluationCases {
             turn(
                 "Return order IDs placed before 2000 in Asia/Kolkata, ascending.",
                 "List only purchase IDs in increasing order for all orders strictly before 1 January 2000 midnight IST. An empty table is fine.",
-                "SELECT id FROM public.orders WHERE placed_at<'1999-12-31 18:30Z' ORDER BY id",
+                "SELECT id FROM public.orders WHERE created_at<'1999-12-31 18:30Z' ORDER BY id",
                 sql(
-                    "SELECT id FROM public.orders WHERE placed_at<? ORDER BY id",
+                    "SELECT id FROM public.orders WHERE created_at<? ORDER BY id",
                     "2000-01-01T00:00+05:30"))));
     cases.add(comparison());
     cases.add(
@@ -199,8 +199,8 @@ final class EvaluationCases {
   private Scenario comparison() {
     String query =
         """
-        SELECT date_trunc('year',timezone('Asia/Kolkata',placed_at)) AS period, count(*) AS volume
-        FROM public.orders GROUP BY 1 ORDER BY 1
+        SELECT date_trunc('year',timezone('Asia/Kolkata',created_at)) AS period, count(*) AS volume
+        FROM public.orders WHERE created_at>=? GROUP BY 1 ORDER BY 1
         """;
     String check =
         json.writeValueAsString(
@@ -214,7 +214,7 @@ final class EvaluationCases {
                 "sql",
                 query,
                 "parameters",
-                List.of(),
+                List.of(Map.of("type", "TIMESTAMP", "value", "2025-01-01T00:00+05:30")),
                 "usedRefs",
                 List.of(),
                 "assumptions",
@@ -230,7 +230,7 @@ final class EvaluationCases {
         turn(
             "Investigate yearly order counts, compare 2026 against 2025 in Asia/Kolkata.",
             "Investigate how order volume changed from calendar 2025 to 2026 across all statuses. Return local year start (Asia/Kolkata) then order count, oldest first. Cite both counts in one verified comparison.",
-            "SELECT make_date(extract(year FROM placed_at AT TIME ZONE 'Asia/Kolkata')::int,1,1),count(id) FROM public.orders GROUP BY 1 ORDER BY 1",
+            "SELECT make_date(extract(year FROM created_at AT TIME ZONE 'Asia/Kolkata')::int,1,1),count(id) FROM public.orders WHERE created_at>='2025-01-01 00:00+05:30' GROUP BY 1 ORDER BY 1",
             check,
             finish));
   }

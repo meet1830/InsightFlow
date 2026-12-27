@@ -2,12 +2,14 @@ import composerStyles from "@/components/ui/Composer.module.css";
 import { ArrowUp } from "lucide-react";
 
 export function QuestionComposer({
+  inputRef,
   initial,
   value,
   onChange,
   pending,
   onSubmit,
 }: {
+  inputRef?: React.Ref<HTMLTextAreaElement>;
   initial?: boolean;
   value: string;
   onChange: (value: string) => void;
@@ -23,6 +25,7 @@ export function QuestionComposer({
       }}
     >
       <textarea
+        ref={inputRef}
         aria-label={initial ? "Ask a question" : "Reply to this answer"}
         placeholder={
           initial

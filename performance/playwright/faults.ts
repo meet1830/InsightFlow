@@ -37,7 +37,7 @@ try {
     await stub("normal");
     const item = await state((await post()).id, "COMPLETED");
     assert.equal(item.type, "TABLE");
-    assert.equal(item.rows[0][0], "16");
+    assert.equal(item.rows[0][0], "25000");
     return item.id;
   }
   const saved = await healthy();

@@ -75,7 +75,7 @@ final class EvaluationScore {
     for (var comparison : answer.at("/investigation/findings/measured")) {
       if (cell(answer, comparison.path("earlier"), 1)
           && cell(answer, comparison.path("current"), 2)
-          && comparison.path("direction").asString("").equals("rose")) return true;
+          && comparison.path("direction").asString("").equals("fell")) return true;
     }
     return false;
   }

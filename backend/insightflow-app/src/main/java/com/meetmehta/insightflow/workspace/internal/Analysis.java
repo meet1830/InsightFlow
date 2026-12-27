@@ -92,6 +92,14 @@ final class Analysis {
       if (generated == SqlGenerator.InputFailure.GLOSSARY_UNAVAILABLE)
         throw new Failure(
             HttpStatus.SERVICE_UNAVAILABLE, "The shared glossary is unavailable. Try again.");
+      // A well-formed response can still violate the review protocol, for example
+      // by proposing a dependent query without identifying its parent.
+      if (!answers.isEmpty()
+          && correction == null
+          && generated instanceof SqlGenerator.ModelFailure invalid
+          && invalid.reason()
+              == com.meetmehta.insightflow.model.api.ModelGateway.Reason.INVALID_OUTPUT)
+        return conclude(answers, "REVIEW_FAILED", null);
       if (generated instanceof SqlGenerator.ModelFailure failure
           && failure.reason()
               == com.meetmehta.insightflow.model.api.ModelGateway.Reason.UNAVAILABLE)

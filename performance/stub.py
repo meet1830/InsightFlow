@@ -17,9 +17,9 @@ def reply(data):
             return dict(base, type="FINISH", inScope=True, findings=[
                 dict(check=1, row=2, column=2, earlierRow=1)])
         return dict(base, type="CHECK", purpose="Compare yearly order counts",
-                    inScope=True, parameters=[], sql=(
-                        "SELECT date_trunc('year',timezone('Asia/Kolkata',placed_at)) "
-                        "AS period, count(*) AS volume FROM public.orders GROUP BY 1 ORDER BY 1"))
+                    inScope=True, parameters=[dict(type="TIMESTAMP", value="2025-01-01T00:00+05:30")], sql=(
+                        "SELECT date_trunc('year',timezone('Asia/Kolkata',created_at)) "
+                        "AS period, count(*) AS volume FROM public.orders WHERE created_at>=? GROUP BY 1 ORDER BY 1"))
     if data["question"].startswith("Count distinct orders"):
         return dict(base, type="SQL", parameters=[], sql=(
             "SELECT count(DISTINCT i.order_id) AS purchases FROM public.order_items i"))

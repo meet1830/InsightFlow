@@ -66,14 +66,16 @@ class AnalyticalLiveIT extends DatabaseTest {
   void mapsSuccessfulPayments() throws Exception {
     ask("Give successful payments")
         .andExpect(jsonPath("$.type").value("TABLE"))
-        .andExpect(jsonPath("$.rows.length()").value(16));
+        .andExpect(jsonPath("$.rows.length()").value(10000));
   }
 
   @Test
   void listsLatestOrders() throws Exception {
     ask("Show the latest five order IDs ordered by placement time and then ID, both descending.")
         .andExpect(
-            jsonPath("$.rows[*][0]", org.hamcrest.Matchers.contains("14", "13", "15", "12", "11")));
+            jsonPath(
+                "$.rows[*][0]",
+                org.hamcrest.Matchers.contains("6993", "6943", "16476", "22972", "12460")));
   }
 
   @Test
