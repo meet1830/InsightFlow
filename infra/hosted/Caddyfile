@@ -7,6 +7,16 @@
 {$WEB_ORIGIN} {
     header Strict-Transport-Security "max-age=86400"
     handle /realms/insightflow/* {
+        @registration {
+            method POST
+            path_regexp registration (?i)/login-actions/registration
+        }
+        forward_auth @registration backend:8080 {
+            uri /internal/registration
+            header_up X-Registration-IP {remote_host}
+            header_up -Cookie
+            header_up -Authorization
+        }
         reverse_proxy keycloak:8080
     }
     handle /resources/* {

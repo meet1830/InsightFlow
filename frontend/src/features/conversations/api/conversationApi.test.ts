@@ -59,3 +59,19 @@ it("rejects malformed evidence before it reaches the conversation", async () => 
     requestConversation(conversationUrl("one"), new AbortController().signal),
   ).rejects.toThrow();
 });
+
+it("shows quota denials without creating a saved answer or a stale edit", async () => {
+  const detail =
+    "You reached 50 questions today. Try again after midnight Pacific time.";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(Response.json({ detail }, { status: 429 })),
+  );
+  await expect(
+    requestConversation("/api/v1/questions", new AbortController().signal, {
+      body: { question: "Orders" },
+      text: "Orders",
+      token: "test",
+    }),
+  ).resolves.toEqual({ error: detail, conflict: false });
+});

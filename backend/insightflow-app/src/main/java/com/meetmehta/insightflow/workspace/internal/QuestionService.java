@@ -7,6 +7,7 @@ import com.meetmehta.insightflow.generation.api.SqlGenerator;
 import com.meetmehta.insightflow.glossary.api.GlossaryLookup.Definition;
 import com.meetmehta.insightflow.glossary.api.GlossaryWriter;
 import com.meetmehta.insightflow.identity.api.Access;
+import com.meetmehta.insightflow.usage.api.UsageLimits;
 import java.time.Instant;
 import java.util.*;
 import org.springframework.dao.DataAccessException;
@@ -19,6 +20,7 @@ import tools.jackson.databind.ObjectMapper;
 
 @Service
 class QuestionService {
+  private final UsageLimits limits;
   private final boolean synthetic;
 
   private final TransactionTemplate transactions;
@@ -37,8 +39,10 @@ class QuestionService {
       JdbcTemplate db,
       ObjectMapper json,
       Investigations runs,
+      UsageLimits limits,
       @org.springframework.beans.factory.annotation.Value("${analytics.synthetic:false}")
           boolean synthetic) {
+    this.limits = limits;
     this.synthetic = synthetic;
     this.runs = runs;
     this.transactions = transactions;
@@ -160,7 +164,7 @@ class QuestionService {
       throw new Failure(HttpStatus.BAD_REQUEST, "Enter a question.");
     Attempt attempt;
     try {
-      // Commit the question before calling any external dependency.
+      // Roll back the version on quota denial before starting any work.
       attempt = transactions.execute(tx -> begin(owner, id, expected, base, question, reply));
     } catch (DataAccessException e) {
       throw new Failure(
@@ -273,6 +277,21 @@ class QuestionService {
         attempt.version(),
         attempt.question(),
         parent);
+    switch (limits.question(owner)) {
+      case PERSONAL ->
+          throw new Failure(
+              HttpStatus.TOO_MANY_REQUESTS,
+              "You reached 50 questions today. Try again after midnight Pacific time.");
+      case SHARED ->
+          throw new Failure(
+              HttpStatus.TOO_MANY_REQUESTS,
+              "The demo reached 250 questions today. Try again after midnight Pacific time.");
+      case MODEL ->
+          throw new Failure(
+              HttpStatus.TOO_MANY_REQUESTS,
+              "The daily AI allowance is exhausted. Try again after midnight Pacific time.");
+      case ALLOWED -> {}
+    }
     return attempt;
   }
 
