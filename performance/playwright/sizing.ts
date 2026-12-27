@@ -41,7 +41,8 @@ try {
   const before = await stub("slow");
   const start = Date.now();
   const jobs = await Promise.all(
-    users.map(async ({ context }) => {
+    Array.from({ length: hosted ? 5 : 2 }, async (_, index) => {
+      const { context } = users[index % users.length];
       const request = context.request;
       const me = await request.get("/api/v1/me");
       const headers = { "X-CSRF-TOKEN": (await me.json()).csrfToken };

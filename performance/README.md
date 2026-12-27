@@ -79,7 +79,7 @@ performance/sizing-memory --hosted
 performance/hosted down
 ```
 
-Expect UP, two simultaneous investigations across two analyst sessions, two matching 12,568 and 11,585 count pairs, a successful third login, no OOM events and a registration-to-logout pass. Only the local test browser contexts ignore certificate errors. Curl independently validates the hostname and certificate against the lab root. Do not install the root system-wide. For recovery, repeat from the up command without rebuilding or replacing secrets. Retain the original root and verify it still works. Down keeps the synthetic data and TLS volumes.
+Expect UP, five simultaneous investigations across two analyst sessions, five matching 12,568 and 11,585 count pairs, a successful third login, no OOM events and a registration-to-logout pass. Only the local test browser contexts ignore certificate errors. Curl independently validates the hostname and certificate against the lab root. Do not install the root system-wide. For recovery, repeat from the up command without rebuilding or replacing secrets. Retain the original root and verify it still works. Down keeps the synthetic data and TLS volumes.
 
 For manual testing, open https://localhost:28443 in an isolated browser profile, register a synthetic address, ask “Investigate yearly order counts, compare 2026 against 2025 in Asia/Kolkata.” and sign out. Expect a local certificate warning in a browser without the test root. The local model only recognizes the two fixture question prefixes. A different question should fail without exposing provider details. See [the deployment record](../docs/features/F028-aws-deployment.md) for the hosted configuration and remaining launch gates.
 
