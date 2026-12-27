@@ -47,3 +47,17 @@ npm run check --prefix performance/playwright
 ```
 
 Keep elapsed-time budgets out of shared CI. The normal backend suite exercises deterministic admission, deadlines, cancellation, isolation and model attempt metrics.
+
+## F028 local memory trial
+
+Use the prerequisites above with Docker cgroup v2. Stop the F025 lab first because the ports are shared. The sizing wrapper selects a separate project and volumes. Start only the listed services to exclude the monitoring stack. Builds and Chrome run outside the limits.
+
+```sh
+performance/sizing up -d --build --wait backend frontend
+performance/sizing-memory
+CHROME=1 node performance/playwright/sizing.ts
+performance/sizing-memory
+performance/sizing down
+```
+
+Expect two matching yearly count pairs, a third successful login and no OOM events. The script uses a three-second offline response delay per call and checks that another user cannot read the first user's work. Repeat the Node command to exercise warm sessions with new logins. To test recovery, run `performance/sizing restart backend`, wait for health and repeat. The memory report reads each live container separately. Peaks include file cache and can occur at different times. The max counter tracks limit pressure, even if reclaim succeeds. See [F028](../docs/features/F028-aws-deployment.md) for limitations.

@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+echo 'service current_MiB peak_MiB limit_MiB anon_MiB max_events oom oom_kill'
+for service in backend keycloak database frontend redis model-stub; do
+  performance/sizing exec -T "$service" sh -ec '
+    cd /sys/fs/cgroup
+    cat memory.current memory.peak memory.max memory.stat memory.events
+  ' | awk -v service="$service" '
+    NR<=3 { value[NR]=$1/1048576 }
+    NR>3 { stat[$1]=$2 }
+    END {
+      if (!stat["anon"]) exit 1
+      printf "%s %.1f %.1f %.0f %.1f %d %d %d\n",service,value[1],value[2],value[3],stat["anon"]/1048576,stat["max"],stat["oom"],stat["oom_kill"]
+      if (stat["oom"] || stat["oom_kill"]) exit 1
+    }'
+done

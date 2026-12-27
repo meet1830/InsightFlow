@@ -1,0 +1,29 @@
+# Hard limits total 1664 MiB including the offline model and provisioner.
+services:
+  backend:
+    mem_limit: 576m
+    memswap_limit: 576m
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx256m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC
+  keycloak:
+    mem_limit: 576m
+    memswap_limit: 576m
+    environment:
+      JAVA_OPTS_KC_HEAP: -Xms64m -Xmx224m
+      JAVA_OPTS_APPEND: -XX:ActiveProcessorCount=2
+  database:
+    mem_limit: 256m
+    memswap_limit: 256m
+    command: postgres -c shared_buffers=64MB
+  redis:
+    mem_limit: 64m
+    memswap_limit: 64m
+  frontend:
+    mem_limit: 64m
+    memswap_limit: 64m
+  model-stub:
+    mem_limit: 64m
+    memswap_limit: 64m
+  provision:
+    mem_limit: 64m
+    memswap_limit: 64m

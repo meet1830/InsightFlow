@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+exec performance/stack -p insightflow-f028 -f compose.sizing.yaml "$@"
