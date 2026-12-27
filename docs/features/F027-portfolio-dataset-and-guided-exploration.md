@@ -2,7 +2,7 @@
 
 **Done · M4 · R1–R4 · 2026-12-27**
 
-The developer accepted F027 on 2026-12-27. Live Gemini variability and the benchmark misses below remain known limitations. The [F026 release checklist](F026-release-and-portfolio.md#manual-checklist) remains open.
+The developer accepted F027 on 2026-12-27. Live Gemini variability and the benchmark misses below remain known limitations. The developer also accepted [F026](F026-release-and-portfolio.md) on 2026-12-27.
 
 ## Goal and dependencies
 
@@ -10,7 +10,7 @@ Help an interviewer discover what the business records, submit a meaningful firs
 
 ## Approved first-use direction
 
-Before discussing scripted mode, help an interviewer understand the seed and ask a useful question within a minute. The developer approved the welcome screen, data drawer, four editable starters, curated follow-ups and graceful clarification on 2026-12-26 to help interviewers explore quickly. The implementation uses the shared V2 seed.
+Help an interviewer understand the seed and ask a useful question within a minute. The developer approved the welcome screen, data drawer, four editable starters, curated follow-ups and graceful clarification on 2026-12-26 to help interviewers explore quickly. The implementation uses the shared V2 seed.
 
 - Use the existing F024 welcome screen for a short dataset summary and four editable starter questions. Preserve free input and never submit on selection. Show a suggested follow-up with the investigation example. No model call on page load.
 - Offer Explore data from the welcome screen and during conversation. Keep the eight seed table names visible up front. For signed-in analysts, reuse F005 discovery for columns, types, descriptions and foreign keys. Pair this with seed-specific notes and an example question per table. Keep guests on public synthetic examples only. Discovery failure must leave the composer usable.
@@ -20,7 +20,7 @@ Before discussing scripted mode, help an interviewer understand the seed and ask
 
 ## Portfolio dataset
 
-The earlier release handoff awaits manual testing. Use the V2 figures below for the current demonstration.
+Use the V2 figures below for the current demonstration.
 
 ### One shared analytics dataset · Approved
 
@@ -163,7 +163,7 @@ The final frontend retest ran separately after an unrelated glossary test exceed
 
 ### Manual checklist
 
-1. Follow the [setup and upgrade instructions](../../README.md#analytics-demo). On an old volume confirm provisioning stops and read the rebuild warning before replacing the disposable analytics data. Verify the account, glossary and saved versions after upgrading.
+1. Follow the [setup and upgrade instructions](../DEVELOPMENT.md#analytics-demo). On an old volume confirm provisioning stops and read the rebuild warning before replacing the disposable analytics data. Verify the account, glossary and saved versions after upgrading.
 2. Open the welcome screen signed out. Check the sample window and public examples. Sign in as an analyst, type a draft, follow Returns → order_items → products and close the drawer. The draft should still be present. Repeat on a narrow screen.
 3. Choose each starter and inspect the editable question before sending it. Compare the table, dates, evidence and follow-up with the [reference values](../RELEASE.md#v2-reference-values). Edit one starter to ask your own question.
 4. Ask “Give latest top 5 rows of returns.” Expect request dates with ID ties broken descending. Ask for the latest settlements by settlement date. Expect a clarification. Ask “Give ten rows of returns” to check that no date is required.

@@ -54,7 +54,7 @@ Scope is limited to this improvement. Automatic replay is excluded.
 
 ### Manual checklist
 
-1. Follow the [demo setup](../../README.md#run-the-demo) with a local Gemini key configured as described in the README for live analysis. Start with `docker compose up --build` and sign in as an analyst at `http://localhost:8081`. Live questions consume model quota. Existing saved threads can be inspected without a model call.
+1. Follow the [demo setup](../DEVELOPMENT.md#run-the-demo) with a local Gemini key configured as described in the README for live analysis. Start with `docker compose up --build` and sign in as an analyst at `http://localhost:8081`. Live questions consume model quota. Existing saved threads can be inspected without a model call.
 2. Run the Maharashtra example above. Confirm one composer, both exchanges in order and no extra version created on the first question. Edit month to quarter and switch versions. Check that the SQL, tables and citations belong to the selected answer.
 3. Edit Maharashtra to Gujarat. Check that the old breakdown disappears. Switch back, select the monthly breakdown and send another follow-up. Reopen from Private history and verify this path returns. Check that navigation only makes reads.
 4. Choose Download PDF on any visible answer. Test Current, Selected and Entire conversation. Confirm hidden revisions are absent. Switch paths and repeat.

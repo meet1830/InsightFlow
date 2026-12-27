@@ -43,7 +43,7 @@ Use versioned SQL files shared by local setup and integration tests. Fixed rows 
 
 ## Manual checklist
 
-Use Docker Compose from the repository root. Use a disposable demo for rebuilds. The [README](../../README.md#analytics-demo) covers local setup and how to replace only the eight fixture tables.
+Use Docker Compose from the repository root. Use a disposable demo for rebuilds. The [README](../DEVELOPMENT.md#analytics-demo) covers local setup and how to replace only the eight fixture tables.
 
 1. Run `docker compose up -d --build --wait`. Check `docker compose ps -a` for a successful provision exit and healthy backend. Sign in and confirm a known membership or register a demo account.
 2. Open `docker compose exec database psql -U analytics_reader -d insightflow_analytics`. Use `\dt` to see eight tables and `\d+ orders` to inspect keys and descriptions. Run these statements individually.

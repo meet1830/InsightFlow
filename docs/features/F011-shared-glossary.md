@@ -59,7 +59,7 @@ Terms allow 160 characters and definitions 4,000 as measured in UTF-16 units. Ba
 2. As Alice add **Premium customer** with **Lifetime spend of at least ₹50,000**. Try adding **premium CUSTOMER** and expect a duplicate warning. Cancel. As Bob search **SPEND** and verify Alice's alias, time and wording.
 3. Open the entry for editing in both profiles. Bob saves ₹75,000 first. Alice tries ₹60,000. Expect a conflict. Choose **Load latest version** and compare ₹75,000 beside the preserved ₹60,000 draft. Cancel to keep Bob's wording.
 4. Leave Alice's list open. Bob renames the entry to **Premium buyer**. Alice confirms deletion from the old list. Expect rejection. Search **buyer** and check the renamed term survives.
-5. In another profile sign in as the local bootstrap administrator using the [demo instructions](../../README.md#run-the-demo). Check the glossary is unavailable and remove disposable Bob. Bob loses access. Alice can still find the entry with Bob's alias, edit it and delete it after confirmation. Search again and expect no match.
+5. In another profile sign in as the local bootstrap administrator using the [demo instructions](../DEVELOPMENT.md#run-the-demo). Check the glossary is unavailable and remove disposable Bob. Bob loses access. Alice can still find the entry with Bob's alias, edit it and delete it after confirmation. Search again and expect no match.
 
 **Interview question.** Why must the server compare the submitted version even when the entity has a JPA version field? Which race does each check catch?
 

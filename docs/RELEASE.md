@@ -1,6 +1,6 @@
 # Explore InsightFlow in 5–10 minutes
 
-Use a running instance or follow the [local setup](../README.md#run-the-demo). Sign in with a new analyst account. Use invented business details. Live answers consume the operator's Gemini quota and can vary.
+Use a running instance or follow the [local setup](DEVELOPMENT.md#run-the-demo). Sign in with a new analyst account. Use invented business details. Live answers consume the operator's Gemini quota and can vary.
 
 1. **Explore the data.** Open **Returns**. Follow item_id to order_items and close the drawer. Ask “Show the latest five returns by request date and ID descending.” Expect 51090, 51089, 29170, 29169 and 80473. The settlement date is unavailable. Try requesting that date and look for clarification.
 2. **Inspect a chart.** Start a new conversation and choose **Monthly trend**. Submit the editable question. Completed orders from June through November 2026 should be 766, 833, 836, 791, 1,628 and 1,361. Expand **SQL, dates and filters** to check the date bounds.
@@ -10,7 +10,7 @@ Use a running instance or follow the [local setup](../README.md#run-the-demo). S
 
 ### V2 reference values
 
-Run the [independent SQL](../infra/analytics/reference.sql) using the [analytics setup](../README.md#analytics-demo). The four starter questions and suggested replies are editable. Only sending a question consumes quota.
+Run the [independent SQL](../infra/analytics/reference.sql) using the [analytics setup](DEVELOPMENT.md#analytics-demo). The four starter questions and suggested replies are editable. Only sending a question consumes quota.
 
 | Shipping region | November | Collected on completed orders | Settled refunds | Net revenue | Net per completed order |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -95,7 +95,7 @@ The F022 and F025 figures below describe the original 16-order dataset. See [F02
 
 - [F022 live evaluation](features/F022-ai-evaluation.md) recorded 6/10 passes with Gemini 3.5 Flash Lite. Misses included a date boundary, invalid output on a definition and a write request, and clarification on a private read. Neither denial case executed SQL.
 - [F025 Quick results](../performance/RESULTS.md) measured 0.89 answers/s with four analysts on an M2 using a local model fixture. Lookup p95 was 1,055 ms across 29 samples and comparison p95 was 1,559 ms across 13 samples. The latter was the maximum. Each scenario measured only 45 seconds. An earlier eight-user warm-up hit a queue-full 503. The final run had zero rejections. Conversation reads remain sequential. Full was not verified end to end.
-- [Release rehearsal](REQUIREMENTS.md#6-release-rehearsal) defines the broader reference cases. [Verification commands](../README.md#verify-changes) run offline model checks and a disposable Compose smoke test. See the [F026 record](features/F026-release-and-portfolio.md) for current results.
+- [Release rehearsal](REQUIREMENTS.md#6-release-rehearsal) defines the broader reference cases. [Verification commands](DEVELOPMENT.md#verify-changes) run offline model checks and a disposable Compose smoke test. See the [F026 record](features/F026-release-and-portfolio.md) for current results.
 
 ## Operating limits
 

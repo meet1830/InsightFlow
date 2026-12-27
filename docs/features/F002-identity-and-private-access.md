@@ -67,14 +67,14 @@ The developer accepted the revised F002 on 2026-12-19 and requested a local comm
 
 ### Regression checklist
 
-- [ ] Follow the [demo setup](../../README.md#run-the-demo). Open http://localhost:8081 and confirm health is available. Request `curl -i http://localhost:8081/api/v1/me` without cookies and expect 401 with a request ID.
+- [ ] Follow the [demo setup](../DEVELOPMENT.md#run-the-demo). Open http://localhost:8081 and confirm health is available. Request `curl -i http://localhost:8081/api/v1/me` without cookies and expect 401 with a request ID.
 - [ ] Use separate private sessions for `admin`, `analyst` and `both` with password `demo-only`. Compare the capability labels to the matrix and refresh. There are no analysis or management actions yet.
 - [ ] Try `outside` and `unverified`. Expect a safe failure and no identity details. Close all private windows between attempts to clear provider SSO.
 - [ ] Open two tabs as `both`. Sign out in one and return to the other. Expect the sign-in link. Confirm the browser visits Keycloak logout and the next sign-in requires credentials.
 - [ ] Restart the backend while signed in with `docker compose restart backend`. Refresh after recovery. Expect the same signed-in identity.
 - [ ] Stop Redis with `docker compose stop redis`. Refresh while signed in and expect an unavailable session, with HTTP 503 in the network panel. Run `docker compose start redis` and verify a new sign-in succeeds.
 - [ ] Leave the app idle for 30 minutes. Refresh and confirm that login requires credentials.
-- [ ] Follow [native setup](../../README.md#develop-locally) and repeat sign-in and sign-out at http://localhost:5173.
+- [ ] Follow [native setup](../DEVELOPMENT.md#develop-locally) and repeat sign-in and sign-out at http://localhost:5173.
 
 ## Learning focus
 

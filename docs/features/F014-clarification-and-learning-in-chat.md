@@ -56,7 +56,7 @@ Defer ranking correctness to F015 and general follow-ups on completed answers to
 
 ## Manual checklist
 
-Use the [demo setup](../../README.md#run-the-demo) with the original synthetic fixtures. Set `GEMINI_API_KEY` in the ignored root `.env` before `docker compose up --build`. Open http://localhost:8081 in two browser profiles with separate analyst accounts. Live questions consume quota. Use a fresh term if the sample already exists.
+Use the [demo setup](../DEVELOPMENT.md#run-the-demo) with the original synthetic fixtures. Set `GEMINI_API_KEY` in the ignored root `.env` before `docker compose up --build`. Open http://localhost:8081 in two browser profiles with separate analyst accounts. Live questions consume quota. Use a fresh term if the sample already exists.
 
 1. Ask “Show the five most ordered products.” Inspect the chosen measure and alternative above the result. Refresh, Edit to specify distinct orders, then compare versions. Check the original evidence remains intact.
 2. Ask “Count customers meeting our internal blue-tier rule” without defining it. Expect a focused clarification when no rule is available. Refresh and Edit to supply the missing criterion.

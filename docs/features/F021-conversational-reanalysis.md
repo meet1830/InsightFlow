@@ -66,7 +66,7 @@ This can repeat work, but selective reuse would require proving that data, scope
 
 ## Manual checklist
 
-Set `GEMINI_API_KEY` in the ignored root `.env`, run `docker compose up --build` at the repository root and open [localhost](http://localhost:8081). Use the demo analyst account from the [README](../../README.md#run-the-demo). Use synthetic data only. Live requests consume provider quota.
+Set `GEMINI_API_KEY` in the ignored root `.env`, run `docker compose up --build` at the repository root and open [localhost](http://localhost:8081). Use the demo analyst account from the [README](../DEVELOPMENT.md#run-the-demo). Use synthetic data only. Live requests consume provider quota.
 
 - [ ] Ask “Show the latest five order IDs ordered by placement time and then ID, both descending.” On the original fixtures row 2 is order 13. Reply “Show order details for the second row.” Inspect the ID in the bindings and reopen version 1. Ask “Explain the SQL” on a table and check the explanation against the saved query.
 - [ ] Ask “Compare completed order counts for Maharashtra for November 2025 and November 2026.” Reply “Gujarat instead”, then “Group by day”. Inspect the filter, dates and **What changed**. Retry should retain the context. Edit to a standalone question and verify old filters disappear.
