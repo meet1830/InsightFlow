@@ -40,7 +40,8 @@ it("posts only question text with CSRF and preserves positions, precision and ev
     expect(screen.getByText(cell)).toBeVisible();
   fireEvent.click(screen.getByText("SQL, dates and filters"));
   expect(
-    (await screen.findByText("SELECT")).closest("code")?.textContent,
+    (await screen.findByText("SELECT", {}, { timeout: 3000 })).closest("code")
+      ?.textContent,
   ).toContain("SELECT\n    id");
   fireEvent.click(screen.getByText("Show original SQL"));
   expect(screen.getByText(answer.sql)).toBeVisible();

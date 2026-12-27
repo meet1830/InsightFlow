@@ -83,7 +83,7 @@ Keep context bounded and isolated by conversation, including unanswered clarific
 - Use the latest shared definitions automatically on every new analysis, including follow-ups. Apply the same definitions to both sides of a comparison. No approval prompt for a changed definition.
 - **Every analysis response lists each term actually used and its definition, assumptions and limitations.** Preserve that wording with the answer. Treat shared text as business context with no authority to change execution or access rules.
 
-Learning means reusing confirmed organizational context. Examples include fiscal years, valid order statuses, formulas and known data quality issues. Answer “What does that metric mean?” with the definition and source. Keep incidental filters out of saved terms. No personal glossary, administrator approval, silent learning from successful SQL or automatic retraining. Shared database access grants no permission to read another analyst's chat or send confidential data to an external provider. Minimize model inputs and use only synthetic data for live calls. Gemini calls are enabled by default in the application. Use a dedicated `ModelGateway` with a Spring AI adapter. Use `gemini-3.5-flash-lite` for text output and `gemini-embedding-2` for embeddings. Keep automated tests and normal CI offline, with live evaluation run separately.
+Learning means reusing confirmed organizational context. Examples include fiscal years, valid order statuses, formulas and known data quality issues. Answer “What does that metric mean?” with the definition and source. Keep incidental filters out of saved terms. No personal glossary, administrator approval, silent learning from successful SQL or automatic retraining. Shared database access grants no permission to read another analyst's chat or send confidential data to an external provider. Minimize model inputs and use only synthetic data for live calls. The operator configures one backend Gemini credential for signed-in analysts. Visitors never supply a key. Gemini calls are enabled by default in the application. Use a dedicated `ModelGateway` with a Spring AI adapter. Use `gemini-3.5-flash-lite` for text output and `gemini-embedding-2` for embeddings. Keep automated tests and normal CI offline, with live evaluation run separately.
 
 ### R6 · Deliver the findings
 
@@ -123,7 +123,7 @@ Keep the investigation in ordinary Java steps with explicit outcomes. Use HTTP f
 | Correctness | Compare returned values against independent SQL on fixed fixtures. Include duplicate-producing joins, refunds, missing data and date boundaries. Score correct answers separately from executable SQL. |
 | Security and privacy | Test ownership through direct API requests, revoked sessions and malicious model output. Keep credentials, raw results and sensitive prompts out of logs. Establish which data the model provider may receive before using real company data. |
 | Reliability | Bound model calls, query attempts, total time, queue depth and database connections. Verify repeated failures stop, denied operations receive no retry and cancellation releases resources. |
-| Operability | Version migrations and configuration, automate builds and tests, expose health and record per-stage latency, failures, model usage and queue saturation. Document startup, recovery and backup restoration. |
+| Operability | Version migrations and configuration, automate builds and tests, expose health and record per-stage latency, failures, model usage and queue saturation. Document startup and interrupted work. Backup and restore are outside this portfolio release. |
 | Scale | Run concurrent short lookups and long investigations. Record workload, hardware, model mode, throughput, p50/p95 latency, errors and pool usage. Set capacity targets from expected demand and observed results. |
 
 Use deterministic model fixtures in CI, real PostgreSQL integration tests and browser tests across the full workflow. Evaluate live model quality separately with unseen questions. For each milestone, document the request path, one engineering trade-off, a reproducible failure experiment and an interview question.
@@ -173,7 +173,15 @@ Multi-organization isolation, audit workflows, viewer roles and formal approval/
 
 ## 6. Release rehearsal
 
-Use a versioned, reproducible seed with customers, products, categories, orders, order items, payments, returns and regions. Keep stable IDs, independent reference calculations and a documented clock. Use midnight on 1 December 2026 in Asia/Kolkata. Show exact dates. The examples below test generalization and are not hardcoded rules.
+**[F027 first use](features/F027-portfolio-dataset-and-guided-exploration.md).** Give visitors a short introduction to the synthetic business, clickable table names, four editable starter questions and curated follow-ups. Let analysts explore current columns and relationships, explanations, labeled seed examples and table-specific questions without losing a draft. Keep live metadata analyst-only. Never submit a suggestion automatically. Clarify missing event dates without silently substituting IDs or related dates. Use one deterministic analytics seed for the application, isolated integration tests, AI evaluation and load runs. Verify every featured starter successfully with live Gemini before release, separately from offline CI.
+
+**[F027 schema](features/F027-portfolio-dataset-and-guided-exploration.md).** Use created_at for signup, catalog entry, order placement (formerly orders.placed_at), payment initiation and return requests. Record delivery separately. Omit generic update times and capture and settlement dates. Distinguish customer home region from order shipping region and current list price from historical unit price and whole-line discounts.
+
+Seed fresh installations automatically. Require an explicit analytics-only rebuild for obsolete demo data, preserving application records.
+
+**F027 lifecycle.** Each order has at most one payment attempt for the full discounted total. Exclude retries and split payments. Cancel only before capture. Completed orders are delivered and fully paid. Only completed orders can be returned, in full, and they remain completed. Returns are pending or settled. Only settled refunds reduce net revenue. See the [lifecycle and metric definitions](features/F027-portfolio-dataset-and-guided-exploration.md).
+
+Use a versioned, reproducible seed of 25,000 orders, 2,000 customers and 100 products across six regions and eight categories from December 2024 through November 2026. Display the window and anchor relative analytics dates to its exclusive end. Keep operational clocks on real time. Include order items, payments and returns. Keep stable IDs, independent reference calculations and a documented clock. Use midnight on 1 December 2026 in Asia/Kolkata. Show exact dates. The examples below test generalization and are not hardcoded rules.
 
 | Analyst question | Observable answer |
 | --- | --- |
@@ -182,7 +190,7 @@ Use a versioned, reproducible seed with customers, products, categories, orders,
 | Average order value in Maharashtra for the last six months | Retrieve AOV or confirm a proposed calculation, eligible orders, refund handling, period and zero denominator. Offer to save a reusable definition. |
 | Top five most ordered products in Maharashtra in the last year | Show the assumed measure and eligibility and flag units versus distinct orders. Join through items and regions, return ID, name and measure with deterministic ties. |
 
-Include two reference cases. For monthly net revenue, aggregate captures and settled refunds separately per completed order before joining, subtract refunds and attribute to order month. Compare June–November 2026 with 2025. November Maharashtra values are ₹240.50 and ₹550 respectively. For category unit return rate, divide settled returned units by purchased units for completed orders, omit zero denominators and rank unrounded rates descending then category ID ascending. These are fixture definitions, editable as business knowledge.
+Include two reference cases. For monthly net revenue, aggregate captures and settled refunds separately per completed order before joining, subtract refunds and attribute to order month. Compare June–November 2026 with 2025. V2 November Maharashtra values are ₹481,851.80 and ₹613,261.90 respectively. V1 records retain historical results. For category unit return rate, divide settled returned units by purchased units for completed orders, omit zero denominators and rank unrounded rates descending then category ID ascending. These are fixture definitions, editable as business knowledge.
 
 ### End-to-end checks
 

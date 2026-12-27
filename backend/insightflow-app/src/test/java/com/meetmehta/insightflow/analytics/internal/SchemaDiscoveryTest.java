@@ -66,7 +66,7 @@ class SchemaDiscoveryTest extends DatabaseTest {
             "order_items",
             "payments",
             "returns");
-    assertThat(tables).flatExtracting(Table::foreignKeys).hasSize(7);
+    assertThat(tables).flatExtracting(Table::foreignKeys).hasSize(8);
     var orders = table(tables, "public", "orders");
     assertThat(orders.description()).isEqualTo("One purchase attempt per order");
     assertThat(orders.columns())

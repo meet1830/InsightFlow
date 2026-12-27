@@ -51,7 +51,7 @@ try {
     analytics,
   );
   const years = db(
-    "select count(id) from orders group by extract(year from placed_at at time zone 'Asia/Kolkata') order by extract(year from placed_at at time zone 'Asia/Kolkata');",
+    "select count(id) from orders where created_at >= '2025-01-01 00:00+05:30' group by extract(year from created_at at time zone 'Asia/Kolkata') order by extract(year from created_at at time zone 'Asia/Kolkata');",
     analytics,
   ).split("\n");
   assert.equal(years.length, 2);

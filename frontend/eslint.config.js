@@ -23,7 +23,14 @@ function boundaries(files, blocked) {
     },
   };
 }
-const features = ["account", "conversations", "glossary", "reports", "team"];
+const features = [
+  "account",
+  "exploration",
+  "conversations",
+  "glossary",
+  "reports",
+  "team",
+];
 export default [
   ...ts.configs.recommended,
   {

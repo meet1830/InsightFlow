@@ -41,7 +41,8 @@ class ChartAnalyzerTest {
   @Test
   void individualOrderTimestampsDoNotBecomeATrend() {
     var columns =
-        List.of(new Column("order_id", 4, "int4"), new Column("placed_at", 93, "timestamp"), VALUE);
+        List.of(
+            new Column("order_id", 4, "int4"), new Column("created_at", 93, "timestamp"), VALUE);
     var rows =
         List.of(List.of("1", "2026-01-01T10:00", "1"), List.of("2", "2026-01-01T11:00", "2"));
     assertThat(ChartAnalyzer.analyze(columns, rows, false)).isNull();

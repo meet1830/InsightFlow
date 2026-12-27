@@ -1,13 +1,18 @@
 # InsightFlow
 
-InsightFlow is a conversational analytics project for Indian e-commerce. The React client signs in through Spring Boot and Keycloak. Redis stores Spring sessions and PostgreSQL stores team membership, shared definitions and each analyst's private answer history. See the [roadmap](docs/ROADMAP.md) for the upcoming analysis features.
+InsightFlow is a conversational analytics project for Indian e-commerce. The React client signs in through Spring Boot and Keycloak. Redis stores Spring sessions and PostgreSQL stores team membership, shared definitions and each analyst's private answer history. Ask a question, inspect the validated SQL behind the answer, revise the analysis and export a private PDF.
+
+**Visiting a running instance?** Register or sign in. The server supplies Gemini access. You never need a personal API key. Use synthetic questions only. Questions and relevant business context can reach Gemini, and glossary edits are shared.
+
+[5–10 minute walkthrough](docs/RELEASE.md) · [Architecture and API](docs/RELEASE.md#architecture) · [Measured results](docs/RELEASE.md#evidence) · [Roadmap](docs/ROADMAP.md)
 
 ## Run the demo
 
-With Docker and the Compose plugin running, start from the repository root.
+For a fresh checkout, install Docker with Compose and run these commands from the repository root. For live answers, the operator first copies `.env.example` to `.env` if absent and sets `GEMINI_API_KEY` there. Preserve any existing configuration. Without a key the app starts but model requests are unavailable. The local stack uses public test passwords and HTTP. Keep it on loopback.
 
 ```sh
-docker compose up --build
+docker compose up --build --wait
+curl -fsS http://localhost:8081/api/health  # expect {"status":"UP"}
 ```
 
 Open [InsightFlow](http://localhost:8081) using **localhost** so the registered redirect and session cookie match. Select **Sign in or create account**, then **Register** in Keycloak. Use a new sample address such as `visitor42@example.test`, synthetic profile details and a unique password. There is no inbox verification or password recovery in this demo. Team administrators can see the address. Successful registration grants analyst access immediately.
@@ -55,27 +60,36 @@ Open [Vite](http://localhost:5173). Vite forwards the same health URL to [Actuat
 
 ## Analytics demo
 
-Full Compose startup runs the one-shot `provision` service automatically. A successful exit is expected. It upgrades existing demo volumes in place and initializes eight synthetic tables on first use. The application and analytics databases share PostgreSQL 17. Only the provisioning job needs the database administrator. The backend uses `insightflow_app` for Flyway and JPA and `analytics_reader` for Spring JDBC.
+Full Compose startup runs the one-shot `provision` service automatically. A successful exit is expected. It initializes eight synthetic tables on first use. The [V2 seed](infra/analytics/V2.sql) contains 25,000 orders across six states. An older seed stops provisioning until you explicitly rebuild it. Subsequent starts reuse the data. The application and analytics databases share PostgreSQL 17. Only the provisioning job needs the database administrator. The backend uses `insightflow_app` for Flyway and JPA and `analytics_reader` for Spring JDBC.
 
 For a non-demo backend, provision these roles and databases independently. Configure `DB_URL`, `DB_PASSWORD`, `ANALYTICS_URL` and `ANALYTICS_PASSWORD`. Keep the demo credentials and setup scripts local. For local development with a custom host database port, override both JDBC URLs.
 
 Inspect the demo from the repository root with the database running.
 
 ```sh
-docker compose exec database psql -U analytics_reader -d insightflow_analytics -c 'SELECT id, placed_at FROM orders ORDER BY placed_at DESC, id DESC LIMIT 5'
+docker compose exec database psql -U analytics_reader -d insightflow_analytics -c 'SELECT id, created_at FROM orders ORDER BY created_at DESC, id DESC LIMIT 5'
 ```
 
-Expect IDs 14, 13, 15, 12 and 11. To **replace all eight demo tables and discard their edits**, use the following command. It preserves memberships. Avoid deleting the shared volume.
+Expect IDs 6993, 6943, 16476, 22972 and 12460. For an older demo, finish active investigations first. The following opt-in upgrade **replaces the eight analytics tables and discards local edits to them**. Run it only on disposable synthetic data. It preserves accounts, glossary and conversation history. Saved answers keep their original results and SQL. Retrying a question uses the new schema and data.
 
 ```sh
+docker compose stop backend
+docker compose up -d --wait database
 docker compose run --rm provision psql -h database -U insightflow -v rebuild=1 -f /fixtures/setup.sql
+docker compose up -d --build --wait
 ```
 
-See the [F004 checklist](docs/features/F004-analytics-source-and-fixtures.md#manual-checklist) for access checks and reference values. The [F005 walkthrough](docs/features/F005-schema-discovery.md#manual-checklist) shows how to inspect automatic schema refresh in the backend debugger.
+Verify the [guided questions](docs/RELEASE.md) independently with the read-only role.
+
+```sh
+docker compose exec -T database psql -U analytics_reader -d insightflow_analytics -v ON_ERROR_STOP=1 < infra/analytics/reference.sql
+```
+
+See the historical [F004 checklist](docs/features/F004-analytics-source-and-fixtures.md#manual-checklist) for access checks and reference values. The [F005 walkthrough](docs/features/F005-schema-discovery.md#manual-checklist) shows how to inspect automatic schema refresh in the backend debugger.
 
 ## Verify changes
 
-Run from the root. Backend tests require Docker for Testcontainers. The smoke test needs Docker Compose, Bash, curl and Python 3. It uses a separate Compose project and ports 18081, 25432, 26379 and 28080 by default, simulates a backend outage and removes its containers afterward.
+Run from the root. Backend tests require Docker for Testcontainers. The smoke test needs Docker Compose, Bash, curl and Python 3. It uses a separate Compose project and ports 18081, 35432, 36379 and 38080 by default, simulates a backend outage and removes its containers afterward.
 
 ```sh
 (cd backend/insightflow-app && ./mvnw verify)
@@ -105,7 +119,9 @@ From `backend/insightflow-app`, run `./mvnw -Dtest=GeminiGatewayTest test` for l
 
 ## Ask a question
 
-Set `GEMINI_API_KEY` in the ignored root `.env` before starting Compose. Sign in as an analyst and ask “Show the latest five order IDs ordered by placement time and then ID, both descending.” Expect 14, 13, 15, 12, 11 on the original fixtures. Expand **SQL, dates and filters** to inspect the statement and its bound values. Only use synthetic questions and data. Live requests send the question, schema metadata and matched glossary names and definitions to Gemini and consume quota.
+Choose a table on the welcome screen or **Explore data** during a conversation. Guests can browse synthetic examples. Analysts can follow foreign keys and see live column metadata. Choose a starter, edit the text and press Enter. Choosing a suggestion alone makes no model request. Dates in the sample business run from December 2024 through November 2026. Relative analysis uses midnight on 1 December 2026 in India, so “last month” means November 2026.
+
+Set `GEMINI_API_KEY` in the ignored root `.env` before starting Compose. Sign in as an analyst and ask “Show the latest five order IDs ordered by placement time and then ID, both descending.” Expect 6993, 6943, 16476, 22972, 12460 on V2. Expand **SQL, dates and filters** to inspect the statement and its bound values. Only use synthetic questions and data. Live requests send the question, schema metadata and matched glossary names and definitions to Gemini and consume quota.
 
 Choose **New conversation** for a blank draft. Open a saved question from **Private history** or its bookmarked URL. **Retry** recalculates with current inputs. **Edit** lets you change the question and choose **Save and run** or **Cancel**. Use the arrows to review older versions. Every authorized submission, including failures and clarifications, stays under its original owner indefinitely. Account removal revokes access. See the [F013 manual checklist](docs/features/F013-private-history.md#manual-checklist) for access checks and offline alternatives.
 
@@ -117,7 +133,7 @@ Use the arrows beside a question to restore its saved continuation without runni
 
 See the [F014 manual checklist](docs/features/F014-clarification-and-learning-in-chat.md#manual-checklist) to review assumptions and alternatives, then try a private rule. **Use once** keeps it in the saved answer. Only **Add to glossary** or **Confirm replacement** publishes the displayed wording to other analysts.
 
-Try “Give successful payments” and inspect the assumption that successful means captured. The original fixtures contain 16 captured payments. The [F015 manual checklist](docs/features/F015-analytical-correctness.md#manual-checklist) also walks through monthly revenue, return rates and product rankings with expected results. The optional `./mvnw -Dtest=AnalyticalLiveIT test` in `backend/insightflow-app` requires Docker and an exported `GEMINI_API_KEY`. It makes three live requests using synthetic data.
+Try “Give successful payments” and inspect the assumption that successful means captured. V2 contains 22,606 captured payments, so a request for every payment will hit the 10,000-row limit. Ask for a count to see the total. The [F015 manual checklist](docs/features/F015-analytical-correctness.md#manual-checklist) also walks through monthly revenue, return rates and product rankings with historical V1 results. The optional `./mvnw -Dtest=AnalyticalLiveIT test` in `backend/insightflow-app` requires Docker and an exported `GEMINI_API_KEY`. It makes three live requests using synthetic data.
 
 [Charts and evidence](docs/features/F016-charts-and-evidence.md#manual-checklist) adds optional charts above the results table. Try completed order counts by year, switch between line and bar views and compare each point with the rows. Chart selection uses the saved SQL output without an extra model call.
 

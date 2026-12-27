@@ -10,6 +10,8 @@ curl -fsS http://localhost:28081/api/health
 performance/benchmark
 ```
 
+The current lab uses the same 25,000-order V2 seed as the app. An older lab volume requires an explicit upgrade. Stop its backend and run `performance/stack run --rm provision psql -h database -U insightflow -v rebuild=1 -f /fixtures/setup.sql` only if you can discard the lab's synthetic analytics rows. Then start the lab again. Earlier [results](RESULTS.md) used V1.
+
 Alternatively set `export CHROME=1` for installed Chrome. The wrapper uses project `insightflow-f025`, disposable databases and a separate realm with eight load-test analysts. It ignores the project .env and overrides the model key. The performance profile sends requests to the local HTTP fixture. Never use this stack for real accounts. Treat the results directory and Gatling target as private. An interrupted login may leave temporary session cookies under results.
 
 Use [Grafana](http://127.0.0.1:23000/d/f025/insightflow-capacity) and [Prometheus](http://127.0.0.1:29090/targets) locally. The backend has no published port. The frontend proxy does not route Actuator metrics. Grafana provisions a read-only viewer and a dashboard. Prometheus samples every two seconds. A brief queue spike may occur between scrapes. Check the wait timer and rejection counter too.

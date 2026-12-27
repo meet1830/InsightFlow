@@ -23,7 +23,7 @@ class QuestionApiTest extends DatabaseTest {
   static final String PATH = "/api/v1/questions";
   static final String LATEST =
       """
- {"type":"SQL","usedRefs":[],"sql":"SELECT id, placed_at FROM public.orders ORDER BY placed_at DESC, id DESC LIMIT ?",
+ {"type":"SQL","usedRefs":[],"sql":"SELECT id, created_at FROM public.orders ORDER BY created_at DESC, id DESC LIMIT ?",
  "parameters":[{"type":"INTEGER","value":5}],"assumptions":["Placement time"]}
  """;
 
@@ -76,6 +76,18 @@ class QuestionApiTest extends DatabaseTest {
     owner = login("alice", "alice");
   }
 
+  @Test
+  void schemaIsAnalystOnlyAndUsesCurrentCatalogWithoutGeneration() throws Exception {
+    var url = "/api/v1/schema";
+    mvc.perform(get(url)).andExpect(status().isUnauthorized());
+    mvc.perform(get(url).with(login("admin", adminSubject))).andExpect(status().isForbidden());
+    mvc.perform(get(url).with(owner))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[*].name.table", org.hamcrest.Matchers.hasItem("returns")))
+        .andExpect(jsonPath("$[*].columns[*].name", org.hamcrest.Matchers.hasItem("created_at")));
+    verifyNoInteractions(gateway);
+  }
+
   private void reply(String response) {
     replies(response, response);
   }
@@ -85,7 +97,7 @@ class QuestionApiTest extends DatabaseTest {
             call -> {
               ModelGateway.Prompt<?> prompt = call.getArgument(0);
               String response =
-                  prompt.version().equals("sql-correction-v2") ? replacement : initial;
+                  prompt.version().equals("sql-correction-v3") ? replacement : initial;
               return new ModelGateway.Success<>(json.readValue(response, prompt.type()), null);
             })
         .when(gateway)
@@ -192,14 +204,26 @@ class QuestionApiTest extends DatabaseTest {
     }
   }
 
-  @Test
-  void largeResultsRemainPrivateAndACompactAggregateCanContinue() throws Exception {
-    sequence(check("SELECT placed_at FROM public.orders", 0), check(COUNT, 1), FINISH);
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"SIZE", "TRUNCATED"})
+  void largeResultsRemainPrivateAndACompactAggregateCanContinue(String reason) throws Exception {
+    String source = reason.equals("SIZE") ? "public.customers" : "public.orders";
+    sequence(check("SELECT created_at FROM " + source, 0), check(COUNT, 1), FINISH);
     ask()
         .andExpect(jsonPath("$.investigation.stop").value("FINISH"))
         .andExpect(jsonPath("$.investigation.following[0].columns[0].label").value("volume"));
-    verify(gateway, times(2)).generate(any(), contains("\"omitted\":\"SIZE\""));
+    verify(gateway, times(2)).generate(any(), contains("\"omitted\":\"" + reason + "\""));
     verify(gateway, never()).generate(any(), contains("2026-"));
+  }
+
+  @Test
+  void invalidReviewDependencyPreservesTheCompletedCheckWithoutExecutingTheNext() throws Exception {
+    sequence(check(COUNT, 0), check("SELECT count(id) FROM public.orders", 0));
+    ask("Investigate order volumes")
+        .andExpect(jsonPath("$.investigation.stop").value("REVIEW_FAILED"))
+        .andExpect(jsonPath("$.rows[0][0]").value("25000"))
+        .andExpect(jsonPath("$.investigation.following").isEmpty());
+    verify(gateway, times(2)).generate(any(), anyString());
   }
 
   @Test
@@ -208,7 +232,7 @@ class QuestionApiTest extends DatabaseTest {
         check("SELECT missing_field FROM public.orders", 0),
         check(COUNT, 0),
         check("SELECT count(id) FROM public.orders", 1),
-        check("SELECT count(placed_at) FROM public.orders", 2),
+        check("SELECT count(created_at) FROM public.orders", 2),
         check("DELETE FROM public.orders", 3));
     ask()
         .andExpect(jsonPath("$.investigation.stop").value("BUDGET"))
@@ -231,7 +255,7 @@ class QuestionApiTest extends DatabaseTest {
   @Test
   void rejectsOmittedAndFabricatedReferencesWithoutLosingEvidence() throws Exception {
     sequence(
-        check("SELECT placed_at FROM public.orders", 0),
+        check("SELECT created_at FROM public.orders", 0),
         check(COUNT, 1),
         """
       {"type":"FINISH","hypothesis":"Marketing caused 75%","findings":[
@@ -298,7 +322,7 @@ class QuestionApiTest extends DatabaseTest {
        """);
     ask("Check captured payments for order 12")
         .andExpect(jsonPath("$.investigation.stop").value("FINISH"))
-        .andExpect(jsonPath("$.investigation.findings.measured[0].current.value").value("481.00"));
+        .andExpect(jsonPath("$.investigation.findings.measured[0].current.value").value("4718.20"));
     verify(gateway, times(3)).generate(any(), anyString());
   }
 
@@ -309,16 +333,16 @@ class QuestionApiTest extends DatabaseTest {
     String outcome = asksForAttribution ? "INSUFFICIENT" : "FINISH";
     String question =
         asksForAttribution
-            ? "Investigate why captured payments fell for completed Maharashtra orders in November 2026 versus November 2025, using Asia/Kolkata order dates. First check captures and distinct orders per month. If order counts held steady, investigate settled refunds. Can marketing spend explain the change?"
+            ? "Investigate why captured payments fell for completed Maharashtra orders in November 2026 versus November 2025, using Asia/Kolkata order dates. First check captures and distinct orders per month. Also investigate settled refunds. Can marketing spend explain the change?"
             : "Compare November payments, orders and refunds";
     var monthly =
         """
-      SELECT date_trunc('month',timezone('Asia/Kolkata',o.placed_at)) AS month,
+      SELECT date_trunc('month',timezone('Asia/Kolkata',o.created_at)) AS month,
       count(DISTINCT o.id) AS orders,sum(p.amount) AS captures
       FROM public.orders o JOIN public.regions reg ON o.region_id=reg.id
       JOIN public.payments p ON o.id=p.order_id
       WHERE reg.state=? AND o.status=? AND p.status=?
-      AND ((o.placed_at>=? AND o.placed_at<?) OR (o.placed_at>=? AND o.placed_at<?))
+      AND ((o.created_at>=? AND o.created_at<?) OR (o.created_at>=? AND o.created_at<?))
       GROUP BY 1 ORDER BY 1
       """
             .replace('\n', ' ');
@@ -326,7 +350,7 @@ class QuestionApiTest extends DatabaseTest {
         """
       SELECT sum(r.refund) AS refunds FROM public.orders o JOIN public.regions reg ON o.region_id=reg.id
       JOIN public.order_items i ON i.order_id=o.id JOIN public."returns" r ON r.item_id=i.id
-      WHERE reg.state=? AND o.status=? AND r.status=? AND o.placed_at>=? AND o.placed_at<?
+      WHERE reg.state=? AND o.status=? AND r.status=? AND o.created_at>=? AND o.created_at<?
       """
             .replace('\n', ' ');
     sequence(
@@ -350,14 +374,13 @@ class QuestionApiTest extends DatabaseTest {
                         org.hamcrest.Matchers.not(
                             org.hamcrest.Matchers.containsString("sentinel unverified claim"))))
             .andExpect(
-                jsonPath("$.investigation.findings.measured[0].earlier.value").value("550.00"))
+                jsonPath("$.investigation.findings.measured[0].earlier.value").value("663592.05"))
             .andExpect(
-                jsonPath("$.investigation.findings.measured[0].current.value").value("481.00"))
+                jsonPath("$.investigation.findings.measured[0].current.value").value("524240.90"))
             .andExpect(jsonPath("$.investigation.findings.measured[0].direction").value("fell"))
+            .andExpect(jsonPath("$.investigation.findings.measured[1].direction").value("fell"))
             .andExpect(
-                jsonPath("$.investigation.findings.measured[1].direction").value("held steady"))
-            .andExpect(
-                jsonPath("$.investigation.findings.measured[2].current.value").value("240.50"));
+                jsonPath("$.investigation.findings.measured[2].current.value").value("42389.10"));
     if (asksForAttribution)
       result.andExpect(
           jsonPath("$.investigation.findings.limitations[0]")
@@ -393,7 +416,10 @@ class QuestionApiTest extends DatabaseTest {
     sequence(check(COUNT, 0), check(COUNT, 1));
     ask().andExpect(jsonPath("$.investigation.stop").value("REPEATED"));
     sequence(check(COUNT, 0), check(COUNT, 2));
-    ask().andExpect(jsonPath("$.progress.state").value("FAILED"));
+    ask()
+        .andExpect(jsonPath("$.investigation.stop").value("REVIEW_FAILED"))
+        .andExpect(jsonPath("$.rows[0][0]").value("25000"))
+        .andExpect(jsonPath("$.investigation.following").isEmpty());
     sequence(check(COUNT, 0), check("DELETE FROM public.orders", 1));
     ask().andExpect(jsonPath("$.progress.state").value("FAILED"));
     verify(gateway, times(8)).generate(any(), anyString());
@@ -426,7 +452,8 @@ class QuestionApiTest extends DatabaseTest {
                 header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
             .andExpect(
                 jsonPath(
-                    "$.rows[*][0]", org.hamcrest.Matchers.contains("14", "13", "15", "12", "11")))
+                    "$.rows[*][0]",
+                    org.hamcrest.Matchers.contains("6993", "6943", "16476", "22972", "12460")))
             .andExpect(jsonPath("$.definitions").isEmpty())
             .andExpect(jsonPath("$.parameters.length()").value(1))
             .andExpect(jsonPath("$.parameters[0].type").value("INTEGER"))
@@ -434,7 +461,8 @@ class QuestionApiTest extends DatabaseTest {
             .andExpect(
                 jsonPath("$.sql")
                     .value(
-                        org.hamcrest.Matchers.endsWith("ORDER BY placed_at DESC, id DESC LIMIT ?")))
+                        org.hamcrest.Matchers.endsWith(
+                            "ORDER BY created_at DESC, id DESC LIMIT ?")))
             .andReturn()
             .getResponse()
             .getContentAsString();
@@ -808,7 +836,7 @@ class QuestionApiTest extends DatabaseTest {
 
   @Test
   void correctsMissingColumnWithoutSendingFailedSql() throws Exception {
-    replies(LATEST.replace("id, placed_at", "missing_sentinel, placed_at"), LATEST);
+    replies(LATEST.replace("id, created_at", "missing_sentinel, created_at"), LATEST);
     ask().andExpect(jsonPath("$.rows.length()").value(5)).andExpect(jsonPath("$.version").value(1));
     verify(gateway, times(2)).generate(any(), anyString());
     verify(gateway, never()).generate(any(), contains("missing_sentinel"));
@@ -817,15 +845,15 @@ class QuestionApiTest extends DatabaseTest {
   @Test
   void correctsDivisionByZeroOnce() throws Exception {
     replies(
-        LATEST.replace("id, placed_at", "1 / 0 AS ratio, placed_at"),
-        LATEST.replace("id, placed_at", "1 / NULLIF(0,0) AS ratio, placed_at"));
+        LATEST.replace("id, created_at", "1 / 0 AS ratio, created_at"),
+        LATEST.replace("id, created_at", "1 / NULLIF(0,0) AS ratio, created_at"));
     ask().andExpect(jsonPath("$.rows[0][0]").value(org.hamcrest.Matchers.nullValue()));
     verify(gateway, times(2)).generate(any(), anyString());
   }
 
   @Test
   void stopsRepeatedExecutionFailure() throws Exception {
-    reply(LATEST.replace("id, placed_at", "1 / 0 AS ratio, placed_at"));
+    reply(LATEST.replace("id, created_at", "1 / 0 AS ratio, created_at"));
     ask()
         .andExpect(
             jsonPath("$.detail")
@@ -858,8 +886,8 @@ class QuestionApiTest extends DatabaseTest {
   @Test
   void rejectsUnsafeReplacement() throws Exception {
     replies(
-        LATEST.replace("id, placed_at", "missing_column, placed_at"),
-        LATEST.replace("SELECT id, placed_at", "DELETE"));
+        LATEST.replace("id, created_at", "missing_column, created_at"),
+        LATEST.replace("SELECT id, created_at", "DELETE"));
     ask().andExpect(jsonPath("$.progress.state").value("FAILED"));
     verify(gateway, times(2)).generate(any(), anyString());
   }
@@ -1220,13 +1248,13 @@ class QuestionApiTest extends DatabaseTest {
     doAnswer(
             call -> {
               ModelGateway.Prompt<?> prompt = call.getArgument(0);
-              if (stage.equals("REVIEWING_1") && prompt.version().equals("sql-generation-v13"))
+              if (stage.equals("REVIEWING_1") && prompt.version().equals("sql-generation-v14"))
                 return new ModelGateway.Success<>(
                     json.readValue(check(COUNT, 0), prompt.type()), null);
-              if (stage.equals("CORRECTING") && !prompt.version().equals("sql-correction-v2"))
+              if (stage.equals("CORRECTING") && !prompt.version().equals("sql-correction-v3"))
                 return new ModelGateway.Success<>(
                     json.readValue(
-                        LATEST.replace("id, placed_at", "missing_column, placed_at"),
+                        LATEST.replace("id, created_at", "missing_column, created_at"),
                         prompt.type()),
                     null);
               var release = new java.util.concurrent.CountDownLatch(1);
@@ -1499,10 +1527,11 @@ class QuestionApiTest extends DatabaseTest {
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.assumptions[0]").value("Successful means captured."))
           .andExpect(jsonPath("$.parameters[0].value").value("captured"))
-          .andExpect(jsonPath("$.rows.length()").value(16))
+          .andExpect(jsonPath("$.rows.length()").value(10000))
           .andExpect(
               jsonPath(
-                  "$.rows[*][0]", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("14"))));
+                  "$.rows[*][0]",
+                  org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("6305"))));
       verify(gateway)
           .generate(
               argThat(p -> p.instructions().contains("allowedValues")),
@@ -1528,7 +1557,7 @@ class QuestionApiTest extends DatabaseTest {
         WITH paid AS (SELECT order_id,sum(amount) AS amount FROM public.payments WHERE status=? GROUP BY order_id),
         refunded AS (SELECT i.order_id,sum(r.refund) AS amount FROM public."returns" r
           JOIN public.order_items i ON i.id=r.item_id WHERE r.status=? GROUP BY i.order_id),
-        net AS (SELECT o.id,timezone(?,o.placed_at) AS local_time,p.amount-coalesce(r.amount,0) AS revenue
+        net AS (SELECT o.id,timezone(?,o.created_at) AS local_time,p.amount-coalesce(r.amount,0) AS revenue
           FROM public.orders o JOIN public.regions g ON o.region_id=g.id
           JOIN paid p ON p.order_id=o.id LEFT JOIN refunded r ON r.order_id=o.id
           WHERE o.status=? AND g.state=?)
@@ -1564,7 +1593,8 @@ class QuestionApiTest extends DatabaseTest {
           .andExpect(
               jsonPath(
                   "$.rows[0]",
-                  org.hamcrest.Matchers.contains("550.00", "240.50", "-309.50", "-56.27")));
+                  org.hamcrest.Matchers.contains(
+                      "613261.90", "481851.80", "-131410.10", "-21.43")));
       verify(gateway)
           .generate(
               argThat(p -> p.instructions().contains("Apply relevant definitions")),
@@ -1582,7 +1612,7 @@ class QuestionApiTest extends DatabaseTest {
           "2026-11");
       ask("Calculate the average order value in Maharashtra from June through November 2026 by dividing net revenue by the number of completed orders.")
           .andExpect(status().isOk())
-          .andExpect(jsonPath("$.rows[0][0]").value("123.42"));
+          .andExpect(jsonPath("$.rows[0][0]").value("1611.78"));
     }
 
     @Test
@@ -1592,7 +1622,7 @@ class QuestionApiTest extends DatabaseTest {
       term("Net revenue", definition);
       candidate(
           """
-            SELECT date_trunc('month', timezone('Asia/Kolkata', o.placed_at)) AS month, COALESCE(SUM(p.amount), 0.00) - COALESCE(SUM(r.refund), 0.00) AS net_revenue
+            SELECT date_trunc('month', timezone('Asia/Kolkata', o.created_at)) AS month, COALESCE(SUM(p.amount), 0.00) - COALESCE(SUM(r.refund), 0.00) AS net_revenue
             FROM public."orders" AS o
             INNER JOIN public."regions" AS rg ON o.region_id = rg.id
             LEFT JOIN (SELECT order_id, SUM(amount) AS amount
@@ -1606,13 +1636,13 @@ class QuestionApiTest extends DatabaseTest {
             GROUP BY oi.order_id) AS r ON o.id = r.order_id
             WHERE rg.state = :state
             AND o.status = :completed
-            AND ((o.placed_at >= :start25
-            AND o.placed_at < :end25) OR (o.placed_at >= :start26
-            AND o.placed_at < :end26))
+            AND ((o.created_at >= :start25
+            AND o.created_at < :end25) OR (o.created_at >= :start26
+            AND o.created_at < :end26))
             AND EXTRACT(month
-            FROM timezone('Asia/Kolkata', o.placed_at)) >= :firstMonth
+            FROM timezone('Asia/Kolkata', o.created_at)) >= :firstMonth
             AND EXTRACT(month
-            FROM timezone('Asia/Kolkata', o.placed_at)) <= :lastMonth
+            FROM timezone('Asia/Kolkata', o.created_at)) <= :lastMonth
             GROUP BY 1 ORDER BY 1
             """,
           "Asia/Kolkata",
@@ -1630,8 +1660,8 @@ class QuestionApiTest extends DatabaseTest {
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.rows.length()").value(12))
           .andExpect(jsonPath("$.chart.types", org.hamcrest.Matchers.contains("BAR")))
-          .andExpect(jsonPath("$.rows[5][1]").value("550.00"))
-          .andExpect(jsonPath("$.rows[11][1]").value("240.50"));
+          .andExpect(jsonPath("$.rows[5][1]").value("613261.90"))
+          .andExpect(jsonPath("$.rows[11][1]").value("481851.80"));
     }
 
     @Test
@@ -1641,9 +1671,10 @@ class QuestionApiTest extends DatabaseTest {
       term("Net revenue", definition);
       fixture(
           """
-        INSERT INTO orders (id,customer_id,region_id,placed_at,status) VALUES
-          (101,1,1,'2025-12-01 00:00+05:30','completed'),(102,1,1,'2026-12-01 00:00+05:30','completed');
-        INSERT INTO payments (id,order_id,status,amount) VALUES (101,101,'captured',20),(102,102,'captured',20)
+        INSERT INTO orders (id,customer_id,region_id,created_at,status) VALUES
+          (90101,1,1,'2025-12-01 00:00+05:30','completed'),(90102,1,1,'2026-12-01 00:00+05:30','completed');
+        INSERT INTO payments (id,order_id,status,amount,payment_method,created_at) VALUES
+        (90101,90101,'captured',20,'UPI','2025-12-01'),(90102,90102,'captured',20,'UPI','2026-12-01')
         """);
       try {
         for (String period : List.of("month", "year")) {
@@ -1654,11 +1685,11 @@ class QuestionApiTest extends DatabaseTest {
             WITH paid AS (SELECT order_id,sum(amount) AS amount FROM public."payments" WHERE status=? GROUP BY order_id),
             refunded AS (SELECT i.order_id,sum(r.refund) AS amount FROM public."returns" r
               JOIN public."order_items" i ON i.id=r.item_id WHERE r.status=? GROUP BY i.order_id)
-            SELECT cast(date_trunc('%s',timezone(?,o.placed_at)) AS date) AS period_start,
+            SELECT cast(date_trunc('%s',timezone(?,o.created_at)) AS date) AS period_start,
               sum(p.amount-coalesce(r.amount,0)) AS net
             FROM public."orders" o JOIN public."regions" g ON g.id=o.region_id
             JOIN paid p ON p.order_id=o.id LEFT JOIN refunded r ON r.order_id=o.id
-            WHERE g.state=? AND o.status=? AND ((o.placed_at>=? AND o.placed_at<?) OR (o.placed_at>=? AND o.placed_at<?))
+            WHERE g.state=? AND o.status=? AND ((o.created_at>=? AND o.created_at<?) OR (o.created_at>=? AND o.created_at<?))
             GROUP BY 1 ORDER BY 1
             """
                   .formatted(period),
@@ -1675,7 +1706,7 @@ class QuestionApiTest extends DatabaseTest {
           var expected =
               reference(
                   """
-            WITH eligible AS (SELECT id,placed_at AT TIME ZONE 'Asia/Kolkata' AS local_time
+            WITH eligible AS (SELECT id,created_at AT TIME ZONE 'Asia/Kolkata' AS local_time
               FROM orders WHERE status='completed' AND region_id=1)
             SELECT date_trunc('%s',local_time)::date,
               sum((SELECT sum(amount) FROM payments WHERE order_id=e.id AND status='captured')
@@ -1687,11 +1718,12 @@ class QuestionApiTest extends DatabaseTest {
                       .formatted(period));
           if (period.equals("year"))
             assertThat(expected)
-                .containsExactly(List.of("2025-01-01", "1050.00"), List.of("2026-01-01", "740.50"));
+                .containsExactly(
+                    List.of("2025-01-01", "2802500.70"), List.of("2026-01-01", "2757748.90"));
           else
             assertThat(expected)
                 .hasSize(12)
-                .contains(List.of("2025-11-01", "550.00"), List.of("2026-11-01", "240.50"));
+                .contains(List.of("2025-11-01", "613261.90"), List.of("2026-11-01", "481851.80"));
           compare(
               ask("Net revenue by "
                       + period
@@ -1707,7 +1739,7 @@ class QuestionApiTest extends DatabaseTest {
         verify(gateway, times(2)).generate(any(), contains(definition));
       } finally {
         fixture(
-            "DELETE FROM payments WHERE id IN (101,102); DELETE FROM orders WHERE id IN (101,102)");
+            "DELETE FROM payments WHERE id IN (90101,90102); DELETE FROM orders WHERE id IN (90101,90102)");
       }
     }
 
@@ -1719,9 +1751,9 @@ class QuestionApiTest extends DatabaseTest {
       fixture(
           """
         INSERT INTO categories (id,name) VALUES (101,'Other');
-        INSERT INTO products (id,category_id,name) VALUES (101,101,'Widget');
-        INSERT INTO order_items (id,order_id,product_id,units,unit_price) VALUES (101,1,101,1000,0);
-        INSERT INTO returns (id,item_id,units,status,refund) VALUES (101,101,501,'settled',0)
+        INSERT INTO products (id,category_id,name,list_price,created_at) VALUES (101,101,'Widget',500,'2024-12-01');
+        INSERT INTO order_items (id,order_id,product_id,units,unit_price) VALUES (110001,1,101,1000,0);
+        INSERT INTO returns (id,item_id,units,status,refund,reason,created_at) VALUES (110001,110001,501,'settled',0,'test','2026-11-30')
         """);
       try {
         candidate(
@@ -1750,14 +1782,14 @@ class QuestionApiTest extends DatabaseTest {
           """);
         assertThat(expected)
             .extracting(row -> row.getFirst())
-            .containsExactly("101", "2", "3", "1");
+            .containsExactly("101", "3", "8", "4", "6", "5", "7", "2", "1");
         compare(
             ask("Rank categories by unit return rate, breaking ties by category ID"),
             definition,
             expected);
       } finally {
         fixture(
-            "DELETE FROM returns WHERE id=101; DELETE FROM order_items WHERE id=101; DELETE FROM products WHERE id=101; DELETE FROM categories WHERE id=101");
+            "DELETE FROM returns WHERE id=110001; DELETE FROM order_items WHERE id=110001; DELETE FROM products WHERE id=101; DELETE FROM categories WHERE id=101");
       }
     }
 
@@ -1769,8 +1801,7 @@ class QuestionApiTest extends DatabaseTest {
       fixture(
           """
         INSERT INTO order_items (id,order_id,product_id,units,unit_price) VALUES
-          (101,1,2,4,0),(102,1,2,4,0),(103,2,3,1,0),(104,3,3,1,0),
-          (105,1,4,1,0),(106,1,5,1,0),(107,1,6,1,0)
+          (110002,(SELECT min(id) FROM orders WHERE region_id=1 AND status='completed' AND created_at BETWEEN '2025-01-02' AND '2025-12-30'),15,20,0)
         """);
       try {
         String question = "Top five most ordered products in Maharashtra in 2025";
@@ -1782,7 +1813,7 @@ class QuestionApiTest extends DatabaseTest {
             SELECT p.id,p.name,%s AS measure FROM public."products" p
             JOIN public."order_items" i ON p.id=i.product_id JOIN public."orders" o ON i.order_id=o.id
             JOIN public."regions" g ON g.id=o.region_id WHERE g.state=? AND o.status=?
-            AND o.placed_at>=? AND o.placed_at<? GROUP BY p.id,p.name ORDER BY measure DESC,p.id LIMIT ?
+            AND o.created_at>=? AND o.created_at<? GROUP BY p.id,p.name ORDER BY measure DESC,p.id LIMIT ?
             """
                   .formatted(byUnits ? "sum(i.units)" : "count(DISTINCT o.id)"),
               definition,
@@ -1796,13 +1827,13 @@ class QuestionApiTest extends DatabaseTest {
                   """
             WITH per_order AS (SELECT product_id,order_id,sum(units) AS qty FROM order_items
               WHERE order_id IN (SELECT id FROM orders WHERE region_id=1 AND status='completed'
-                AND extract(year FROM placed_at AT TIME ZONE 'Asia/Kolkata')=2025)
+                AND extract(year FROM created_at AT TIME ZONE 'Asia/Kolkata')=2025)
               GROUP BY product_id,order_id)
             SELECT p.id,p.name,%s FROM per_order t JOIN products p ON p.id=t.product_id
             GROUP BY p.id,p.name ORDER BY 3 DESC,1 LIMIT 5
             """
                       .formatted(byUnits ? "sum(qty)" : "count(*)"));
-          assertThat(expected.getFirst().getFirst()).isEqualTo(byUnits ? "2" : "1");
+          assertThat(expected.getFirst().getFirst()).isEqualTo(byUnits ? "15" : "14");
           if (byUnits) {
             url = PATH + "/" + compare(ask(question), units, expected);
             db.update(
@@ -1830,10 +1861,10 @@ class QuestionApiTest extends DatabaseTest {
             .andExpect(jsonPath("$.chart.dimension").value(1))
             .andExpect(jsonPath("$.chart.measure").value(2))
             .andExpect(jsonPath("$.chart.types[0]").value("BAR"))
-            .andExpect(jsonPath("$.rows[0][1]").value("Atlas"))
-            .andExpect(jsonPath("$.rows[0][2]").value("8"));
+            .andExpect(jsonPath("$.rows[0][1]").value("Jeans"))
+            .andExpect(jsonPath("$.rows[0][2]").value("491"));
       } finally {
-        fixture("DELETE FROM order_items WHERE id BETWEEN 101 AND 107");
+        fixture("DELETE FROM order_items WHERE id=110002");
       }
     }
   }

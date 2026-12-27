@@ -67,14 +67,14 @@ class SqlValidatorTest extends DatabaseTest {
       strings = {
         "SELECT r.state, COUNT(*) AS total FROM public.orders o JOIN public.regions r ON o.region_id=r.id GROUP BY r.state ORDER BY total DESC",
         "WITH totals AS (SELECT region_id, COUNT(*) AS n FROM public.orders GROUP BY region_id) SELECT region_id, DENSE_RANK() OVER (ORDER BY n DESC) AS ranking FROM totals",
-        "SELECT date_trunc('month',timezone('Asia/Kolkata',placed_at)) AS month, count(*) FROM public.orders GROUP BY 1 ORDER BY 1",
-        "SELECT date_trunc('month',placed_at) AS month, count(*) FROM public.orders GROUP BY 1 ORDER BY month",
+        "SELECT date_trunc('month',timezone('Asia/Kolkata',created_at)) AS month, count(*) FROM public.orders GROUP BY 1 ORDER BY 1",
+        "SELECT date_trunc('month',created_at) AS month, count(*) FROM public.orders GROUP BY 1 ORDER BY month",
         "SELECT order_id, sum(units) FROM public.order_items GROUP BY order_id HAVING sum(units) > 0",
-        "SELECT DATE_TRUNC('month', placed_at) AS period, COUNT(*) FROM public.orders GROUP BY period ORDER BY period",
-        "SELECT id FROM public.orders WHERE placed_at >= CURRENT_DATE - INTERVAL '30 days'",
+        "SELECT DATE_TRUNC('month', created_at) AS period, COUNT(*) FROM public.orders GROUP BY period ORDER BY period",
+        "SELECT id FROM public.orders WHERE created_at >= CURRENT_DATE - INTERVAL '30 days'",
         "SELECT AVG(amount) OVER (ORDER BY id ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) FROM public.payments",
         "SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY amount) FROM public.payments",
-        "SELECT DISTINCT ON (customer_id) customer_id,id,placed_at FROM public.orders ORDER BY customer_id,placed_at DESC,id DESC",
+        "SELECT DISTINCT ON (customer_id) customer_id,id,created_at FROM public.orders ORDER BY customer_id,created_at DESC,id DESC",
         "SELECT customer_id FROM public.orders JOIN (SELECT id AS customer_id FROM public.customers) AS c USING (customer_id)",
         "SELECT CASE region_id WHEN 1 THEN 10 ELSE 0 END FROM public.orders",
         "SELECT CONCAT(status,id), SUBSTRING(status FROM 1 FOR 3) FROM public.orders",
@@ -87,8 +87,8 @@ class SqlValidatorTest extends DatabaseTest {
         "SELECT id FROM public.orders INTERSECT SELECT id FROM public.regions EXCEPT SELECT id FROM public.payments",
         "SELECT o.id FROM public.orders o WHERE EXISTS (SELECT 1 FROM public.payments p WHERE p.order_id=o.id)",
         "SELECT id FROM public.orders WHERE region_id IN (SELECT id FROM public.regions)",
-        "SELECT COUNT(DISTINCT region_id), MAX(placed_at) FROM public.orders",
-        "SELECT DATE_TRUNC('month', placed_at), EXTRACT(YEAR FROM placed_at) FROM public.orders",
+        "SELECT COUNT(DISTINCT region_id), MAX(created_at) FROM public.orders",
+        "SELECT DATE_TRUNC('month', created_at), EXTRACT(YEAR FROM created_at) FROM public.orders",
         "SELECT ROUND(SUM(amount)/NULLIF(COUNT(*),0),2) AS mean FROM public.payments",
         "SELECT id, SUM(amount) OVER (PARTITION BY order_id ORDER BY id) AS running FROM public.payments",
         "SELECT o.id FROM public.orders o CROSS JOIN public.regions r",
@@ -103,7 +103,7 @@ class SqlValidatorTest extends DatabaseTest {
   void preservesOriginalPositionsAcrossScopes() {
     var result =
         validate(
-            "SELECT COALESCE(t.status, ?) AS label FROM (SELECT status FROM public.orders WHERE placed_at>=? AND id>?) t LIMIT ? OFFSET ?",
+            "SELECT COALESCE(t.status, ?) AS label FROM (SELECT status FROM public.orders WHERE created_at>=? AND id>?) t LIMIT ? OFFSET ?",
             status,
             instant,
             five,
@@ -133,7 +133,7 @@ class SqlValidatorTest extends DatabaseTest {
                 five,
                 five))
         .isInstanceOf(ValidatedQuery.class);
-    assertThat(validate("SELECT id FROM public.orders WHERE placed_at>=? AND id>?", five, instant))
+    assertThat(validate("SELECT id FROM public.orders WHERE created_at>=? AND id>?", five, instant))
         .isEqualTo(PARAMETER_MISMATCH);
     assertThat(validate("SELECT id FROM public.orders WHERE id=?", status))
         .isEqualTo(PARAMETER_MISMATCH);
@@ -171,14 +171,14 @@ class SqlValidatorTest extends DatabaseTest {
         "SELECT count(*) FROM public.orders HAVING sum(pg_sleep(1)) > 0",
         "SELECT id FROM public.orders WHERE id > 0",
         "SELECT to_char(pg_sleep(1),'YYYY-MM') FROM public.orders",
-        "SELECT to_char(placed_at,'unsupported') FROM public.orders",
-        "SELECT placed_at AT TIME ZONE pg_sleep(1) FROM public.orders",
+        "SELECT to_char(created_at,'unsupported') FROM public.orders",
+        "SELECT created_at AT TIME ZONE pg_sleep(1) FROM public.orders",
         "SELECT pg_sleep(1) AT TIME ZONE 'Asia/Kolkata' FROM public.orders",
-        "SELECT placed_at AT TIME ZONE 'Not/AZone' FROM public.orders",
-        "SELECT timezone('Not/AZone',placed_at) FROM public.orders",
+        "SELECT created_at AT TIME ZONE 'Not/AZone' FROM public.orders",
+        "SELECT timezone('Not/AZone',created_at) FROM public.orders",
         "SELECT timezone('Asia/Kolkata',pg_sleep(1)) FROM public.orders",
         "SELECT id FROM public.orders WHERE status='Asia/Kolkata'",
-        "SELECT timezone(pg_sleep(1), placed_at) FROM public.orders",
+        "SELECT timezone(pg_sleep(1), created_at) FROM public.orders",
         "SELECT pg_sleep(5) FROM public.orders",
         "SELECT public.sum(id) FROM public.orders",
         "SELECT id INTO shadow FROM public.orders",
@@ -264,7 +264,7 @@ class SqlValidatorTest extends DatabaseTest {
             validate(
                 """
       SELECT id AS "between 7 and 9" FROM public.orders WHERE status=? AND
-      extract(month FROM placed_at AT TIME ZONE 'Asia/Kolkata') BETWEEN 6 AND 11
+      extract(month FROM created_at AT TIME ZONE 'Asia/Kolkata') BETWEEN 6 AND 11
       AND id BETWEEN ? AND 15 LIMIT ?
       """,
                 status,
@@ -285,13 +285,13 @@ class SqlValidatorTest extends DatabaseTest {
     var zone = new Parameter(TEXT, "Asia/Kolkata");
     assertThat(
             validate(
-                "SELECT date_trunc('month', placed_at AT TIME ZONE ?) AS period FROM public.orders WHERE extract(month FROM (placed_at AT TIME ZONE ?)) BETWEEN ? AND ? GROUP BY 1",
+                "SELECT date_trunc('month', created_at AT TIME ZONE ?) AS period FROM public.orders WHERE extract(month FROM (created_at AT TIME ZONE ?)) BETWEEN ? AND ? GROUP BY 1",
                 zone,
                 zone,
                 new Parameter(INTEGER, 6),
                 new Parameter(INTEGER, 11)))
         .isInstanceOf(ValidatedQuery.class);
-    assertThat(validate("SELECT placed_at AT TIME ZONE 'Asia/Kolkata' FROM public.orders"))
+    assertThat(validate("SELECT created_at AT TIME ZONE 'Asia/Kolkata' FROM public.orders"))
         .isInstanceOf(ValidatedQuery.class);
   }
 

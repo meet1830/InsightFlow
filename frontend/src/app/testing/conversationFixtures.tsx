@@ -15,7 +15,7 @@ export const answer = {
   })),
   rows: [["9007199254740993.01", null, "", "0"]],
   truncated: false,
-  sql: "SELECT id FROM public.orders WHERE placed_at >= ?",
+  sql: "SELECT id FROM public.orders WHERE created_at >= ?",
   parameters: [{ type: "TIMESTAMP", value: "2026-11-01T00:00:00+05:30" }],
   assumptions: ["<b>India time</b>"],
 };
