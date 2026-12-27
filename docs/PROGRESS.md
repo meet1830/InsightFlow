@@ -6,14 +6,14 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 
 | Item | Status |
 | --- | --- |
-| Milestone | M4 · Deliver and verify |
-| Completed | M1 · Ask and verify (F001–F010, including F003.1), M2 · Explain and remember (F011–F016) and M3 · Investigate and revise (F017–F022), plus F023–F025 and F027 in M4 |
-| Active feature | [F026 Release and portfolio](features/F026-release-and-portfolio.md) · Awaiting manual testing |
+| Milestone | M4 · Deliver and verify · Complete |
+| Completed | M1 · Ask and verify (F001–F010, including F003.1), M2 · Explain and remember (F011–F016) and M3 · Investigate and revise (F017–F022), plus F023–F027 in M4 |
+| Active feature | None |
 | Pending decisions | None |
-| Pending manual testing | [F026 release checklist](features/F026-release-and-portfolio.md#manual-checklist) |
+| Pending manual testing | None |
 | Blockers | None known |
 
-**Next action.** Finish F026 release checks on the shared V2 seed. Follow the [explicit upgrade instructions](../README.md#analytics-demo) for an older volume. Verify dates, totals and generated follow-ups against the [reference values](RELEASE.md#v2-reference-values). Live Gemini answers varied between runs. Scripted mode stays deferred. Backup and restore are excluded.
+**Next action.** The first release roadmap is complete. No further feature is scheduled. The developer excluded scripted demo mode. The [post-release ideas](REQUIREMENTS.md#5-good-to-have-after-the-first-release) remain optional. Live Gemini quality gaps are recorded in [F027](features/F027-portfolio-dataset-and-guided-exploration.md#verification--2026-12-27).
 
 **CI maintenance · 2026-12-26.** [F024](features/F024-email-delivery.md) now cancels pending conversation requests during unmount. Frontend verification passed locally. The developer confirmed CI passed and merged the fix.
 
@@ -68,6 +68,7 @@ No remaining roadmap entries.
 - [F023 Report download](features/F023-report-download.md) — Accepted on 2026-12-25. Browser PDF export of selected saved responses with shared content filters, complete tables and charts.
 - [F024 Conversation improvements](features/F024-email-delivery.md) — Accepted on 2026-12-26. Branching conversations, private search, formatted SQL, monochrome themes, connectivity recovery and a modular frontend with independent scrolling.
 - [F025 Reliability and capacity](features/F025-reliability-and-capacity.md) — Accepted on 2026-12-26. Added monitoring, verified failure recovery and fixed a session race during progress streaming. All five [Quick scenarios](../performance/RESULTS.md) passed. Full remains optional.
+- [F026 Release and portfolio](features/F026-release-and-portfolio.md) — Accepted on 2026-12-27. The portfolio uses live Gemini with the operator’s backend credential and guided exploration.
 - [F027 Portfolio dataset and guided exploration](features/F027-portfolio-dataset-and-guided-exploration.md) — Accepted on 2026-12-27. Added the shared V2 seed, explicit upgrade, schema explorer and editable starters. Live model variability remains documented.
 
 ## Tracker maintenance
