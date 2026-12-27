@@ -34,7 +34,7 @@ This keeps selection testable and avoids additional provider usage. The initial 
 
 ## Manual checklist
 
-From the repository root, follow the [demo setup](../../README.md#run-the-demo). Configure GEMINI_API_KEY locally in the ignored .env, run `docker compose up --build`, open http://localhost:8081 and sign in as an analyst. Use synthetic questions only. Generating SQL consumes provider quota. Switching charts and reopening answers should consume none.
+From the repository root, follow the [demo setup](../DEVELOPMENT.md#run-the-demo). Configure GEMINI_API_KEY locally in the ignored .env, run `docker compose up --build`, open http://localhost:8081 and sign in as an analyst. Use synthetic questions only. Generating SQL consumes provider quota. Switching charts and reopening answers should consume none.
 
 1. Ask “Show completed order counts by calendar year in Asia/Kolkata for 2025 and 2026. Return just year and order_count in ascending year order.” Expect a line and a Bar switch. Compare both points with the visible table. Inspect dates and bindings. Switch views and check that rows stay in order without another question request.
 2. Ask “Show the top five products by units sold across completed orders. Return product_id, product_name and total_units, breaking ties by product_id.” Expect bars in SQL order and the table beneath. Hover for exact values. Resize the window and check labels, then refresh and reopen as the owner. Another analyst must have no access through the copied link.

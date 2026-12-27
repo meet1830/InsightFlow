@@ -163,7 +163,7 @@ The final frontend retest ran separately after an unrelated glossary test exceed
 
 ### Manual checklist
 
-1. Follow the [setup and upgrade instructions](../../README.md#analytics-demo). On an old volume confirm provisioning stops and read the rebuild warning before replacing the disposable analytics data. Verify the account, glossary and saved versions after upgrading.
+1. Follow the [setup and upgrade instructions](../DEVELOPMENT.md#analytics-demo). On an old volume confirm provisioning stops and read the rebuild warning before replacing the disposable analytics data. Verify the account, glossary and saved versions after upgrading.
 2. Open the welcome screen signed out. Check the sample window and public examples. Sign in as an analyst, type a draft, follow Returns → order_items → products and close the drawer. The draft should still be present. Repeat on a narrow screen.
 3. Choose each starter and inspect the editable question before sending it. Compare the table, dates, evidence and follow-up with the [reference values](../RELEASE.md#v2-reference-values). Edit one starter to ask your own question.
 4. Ask “Give latest top 5 rows of returns.” Expect request dates with ID ties broken descending. Ask for the latest settlements by settlement date. Expect a clarification. Ask “Give ten rows of returns” to check that no date is required.

@@ -1,6 +1,6 @@
 # InsightFlow frontend
 
-The React client uses strict TypeScript, Vite, Tailwind CSS and CSS Modules. Start with the [local development instructions](../README.md#develop-locally) for the backend, identity provider and Vite proxy. From this directory, run `npm ci` after checkout, `npm run dev` for development and `npm run verify` before handoff.
+The React client uses strict TypeScript, Vite, Tailwind CSS and CSS Modules. Start with the [local development instructions](../docs/DEVELOPMENT.md#develop-locally) for the backend, identity provider and Vite proxy. From this directory, run `npm ci` after checkout, `npm run dev` for development and `npm run verify` before handoff.
 
 ## Where to make a change
 

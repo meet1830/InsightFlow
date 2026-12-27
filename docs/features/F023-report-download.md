@@ -52,7 +52,7 @@ S3 is a candidate for F024 only. Keep email in the roadmap. Resolve recipient ve
 
 ## Manual checklist
 
-1. From the repository root run `docker compose up --build`. Follow the [demo setup](../../README.md#run-the-demo) and open an existing analyst conversation at http://localhost:8081. Fresh analysis requires the configured model. Try “Show the top five products by units sold across completed orders” and reply “Break that down by month”.
+1. From the repository root run `docker compose up --build`. Follow the [demo setup](../DEVELOPMENT.md#run-the-demo) and open an existing analyst conversation at http://localhost:8081. Fresh analysis requires the configured model. Try “Show the top five products by units sold across completed orders” and reply “Break that down by month”.
 2. Open **Download PDF** on an earlier response. Save with defaults. Compare its chart, question, SQL, parameters, rows, assumptions and definitions with the workspace. Switch chart type if available and repeat.
 3. Try **Entire conversation** and **Selected responses**. Clear SQL under **Customize report content**. Confirm chronological order, no SQL and retained warnings. Reopen to check defaults reset.
 4. Perform the threshold and access checks above. For a failure experiment, open the dialog, switch DevTools to offline and save. Expect an error and no file. Restore connectivity and retry. Network requests should read saved versions and assets only.

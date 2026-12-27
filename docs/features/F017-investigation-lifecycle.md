@@ -56,7 +56,7 @@ A failed run has `type: FAILED` and a safe detail. Progress distinguishes failur
 
 ## Manual checklist
 
-- [ ] Follow the [demo setup](../../README.md#run-the-demo) with a local Gemini key in the ignored root `.env`. Run `docker compose up --build`, open http://localhost:8081 and sign in as a demo analyst. Use synthetic data only. Live requests consume quota.
+- [ ] Follow the [demo setup](../DEVELOPMENT.md#run-the-demo) with a local Gemini key in the ignored root `.env`. Run `docker compose up --build`, open http://localhost:8081 and sign in as a demo analyst. Use synthetic data only. Live requests consume quota.
 - [ ] Ask “Show the latest five order IDs ordered by placement time and then ID, both descending.” In browser Network tools check the 202, events and version GET. Refresh while pending. Expect one submission and IDs 14, 13, 15, 12, 11 on the original fixtures. Check saved SQL and reopen a pre-upgrade answer if available.
 - [ ] Retry and choose **Cancel investigation** while active. Expect a cancelled version with no rows and an unchanged prior version. A completion that won the race keeps its answer. Retry again and verify a new version can succeed.
 - [ ] Open the same URL in another analyst profile. Expect no access. Check the events URL and attempt cancellation with that profile’s CSRF token. Both should return 404.

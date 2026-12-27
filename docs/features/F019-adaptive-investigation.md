@@ -48,7 +48,7 @@ Use deterministic gateway fixtures with real PostgreSQL. Inspect the observation
 
 ## Manual checklist
 
-1. Follow the [demo setup](../../README.md#run-the-demo) with a Gemini key in the ignored root `.env`. Run `docker compose up --build` and sign in at http://localhost:8081 as a demo analyst. Live calls consume quota.
+1. Follow the [demo setup](../DEVELOPMENT.md#run-the-demo) with a Gemini key in the ignored root `.env`. Run `docker compose up --build` and sign in at http://localhost:8081 as a demo analyst. Live calls consume quota.
 2. Ask “Show the latest five order IDs by placement time descending, breaking ties by descending ID.” Expect 14, 13, 15, 12, 11 and a single table.
 3. Ask “Investigate why captured payments fell for completed Maharashtra orders in November 2026 versus November 2025, using Asia/Kolkata order dates. First check captures and distinct orders per month. If order counts held steady, investigate settled refunds. Can marketing spend explain the change?” Check ₹550 and ₹481 in captures and one completed order per period. Settled refunds total ₹240.50 in November 2026. There is no marketing attribution table. Inspect the actual checks and stop reason. F020 will add narrative findings.
 4. Reopen the saved version and expand SQL for each check. Confirm reopening does not run another query. Try the bookmarked URL as another analyst and expect no evidence.

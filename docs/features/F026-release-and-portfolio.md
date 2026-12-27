@@ -25,7 +25,7 @@ Exclude new analyst features, release publication, glossary retention changes an
 
 ## Release rehearsal and handoff
 
-[Start locally](../../README.md#run-the-demo) and follow the [interviewer walkthrough](../RELEASE.md). The backend already reads the operator credential through Compose. No browser configuration or credential changes were needed. The smoke test discovers the demo and application SQL files and compares them to successful Flyway entries on fresh volumes and after restart. This checks migration coverage. It cannot establish analytical correctness.
+[Start locally](../DEVELOPMENT.md#run-the-demo) and follow the [interviewer walkthrough](../RELEASE.md). The backend already reads the operator credential through Compose. No browser configuration or credential changes were needed. The smoke test discovers the demo and application SQL files and compares them to successful Flyway entries on fresh volumes and after restart. This checks migration coverage. It cannot establish analytical correctness.
 
 ### Manual checklist
 
