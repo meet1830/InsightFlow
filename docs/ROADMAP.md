@@ -75,6 +75,8 @@ Complete the analyst's workflow and capture reproducible engineering evidence.
 
 ## After the working version
 
+[F028 AWS portfolio deployment](features/F028-aws-deployment.md) follows F025–F027 and covers R1–R6. Verify local memory limits, harden the public demo, provision reproducibly and rehearse recovery and teardown within the Free plan period.
+
 Email delivery is deferred until an internal or enterprise deployment needs integrated report sharing.
 
 Use [the later product and engineering roadmap](REQUIREMENTS.md#5-good-to-have-after-the-first-release) to choose the next experiment. Redis caching, Kafka and gRPC remain explicit learning goals. Assign new feature IDs when planning that work. Preserve existing IDs and records if sequencing changes.

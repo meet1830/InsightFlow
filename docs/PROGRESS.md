@@ -8,12 +8,12 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 | --- | --- |
 | Milestone | M4 · Deliver and verify · Complete |
 | Completed | M1 · Ask and verify (F001–F010, including F003.1), M2 · Explain and remember (F011–F016) and M3 · Investigate and revise (F017–F022), plus F023–F027 in M4 |
-| Active feature | None |
-| Pending decisions | None |
+| Active feature | [F028 AWS portfolio deployment](features/F028-aws-deployment.md) · In development · Post-release |
+| Pending decisions | Developer authorization to provision the $12/month Sydney server and a teardown date |
 | Pending manual testing | None |
-| Blockers | None known |
+| Blockers | For provisioning, supply the operator SSH public key and current public IPv4. Confirm the intended deployment role before apply. |
 
-**Next action.** The first release roadmap is complete. No further feature is scheduled. The developer excluded scripted demo mode. The [post-release ideas](REQUIREMENTS.md#5-good-to-have-after-the-first-release) remain optional. Live Gemini quality gaps are recorded in [F027](features/F027-portfolio-dataset-and-guided-exploration.md#verification--2026-12-27).
+**Next action.** Resume [F028 at the provisioning decision](features/F028-aws-deployment.md#resume-here--2026-12-27). Local hosted checks, five concurrent investigations, quota checks and an unsaved Sydney preview passed. No cloud resources were created. Follow the [AWS runbook](AWS.md) for real SSH inputs, a fresh plan and release preparation. The developer excluded scripted demo mode. The [post-release ideas](REQUIREMENTS.md#5-good-to-have-after-the-first-release) remain optional. Live Gemini quality gaps are recorded in [F027](features/F027-portfolio-dataset-and-guided-exploration.md#verification--2026-12-27).
 
 **CI maintenance · 2026-12-26.** [F024](features/F024-email-delivery.md) now cancels pending conversation requests during unmount. Frontend verification passed locally. The developer confirmed CI passed and merged the fix.
 
