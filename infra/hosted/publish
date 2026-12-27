@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+repo="ghcr.io/$(printf %s "$GITHUB_REPOSITORY" | tr "[:upper:]" "[:lower:]")"
+revision=${GITHUB_SHA:?}
+frontend="$repo-frontend:$revision"
+backend="$repo-backend:$revision"
+docker build --platform linux/amd64 -t "$frontend" frontend
+docker push "$frontend"
+# Resolve the pushed object, never a mutable frontend tag on the server.
+docker pull "$frontend"
+ui=$(docker image inspect --format '{{index .RepoDigests 0}}' "$frontend")
+[[ $ui == "$repo-frontend@sha256:"* ]]
+docker build --platform linux/amd64 -t "$backend" \
+  --label "org.opencontainers.image.revision=$revision" \
+  --label "insightflow.frontend=$ui" \
+  --label "insightflow.config=$(infra/hosted/config-hash)" backend/insightflow-app
+docker push "$backend"
+# Do not let an older workflow finishing late replace a newer main build.
+head_sha=$(git ls-remote --exit-code origin refs/heads/main | awk '{print $1}')
+[[ $head_sha == "$revision" ]] || exit 0
+docker tag "$backend" "$repo-backend:stable"
+docker push "$repo-backend:stable"

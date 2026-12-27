@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+# A release cannot silently change privileged Compose settings on the server.
+sha256sum compose.hosted.yaml compose.release.yaml infra/hosted/Caddyfile \
+  infra/hosted/init.sql infra/analytics/setup.sql infra/analytics/V2.sql | sha256sum | cut -d' ' -f1

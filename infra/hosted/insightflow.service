@@ -1,0 +1,11 @@
+[Unit]
+Description=Deploy verified InsightFlow images
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/insightflow
+ExecStart=/opt/insightflow/infra/hosted/deploy
+TimeoutStartSec=20min
