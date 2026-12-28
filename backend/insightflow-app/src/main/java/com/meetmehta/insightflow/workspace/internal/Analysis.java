@@ -100,6 +100,11 @@ final class Analysis {
           && invalid.reason()
               == com.meetmehta.insightflow.model.api.ModelGateway.Reason.INVALID_OUTPUT)
         return conclude(answers, "REVIEW_FAILED", null);
+      if (generated instanceof SqlGenerator.ModelFailure limited
+          && limited.reason()
+              == com.meetmehta.insightflow.model.api.ModelGateway.Reason.RATE_LIMITED)
+        throw new Failure(
+            HttpStatus.TOO_MANY_REQUESTS, "The AI request limit was reached. Try again later.");
       if (generated instanceof SqlGenerator.ModelFailure failure
           && failure.reason()
               == com.meetmehta.insightflow.model.api.ModelGateway.Reason.UNAVAILABLE)

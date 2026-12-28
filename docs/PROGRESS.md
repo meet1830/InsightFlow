@@ -8,12 +8,12 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 | --- | --- |
 | Milestone | M4 · Deliver and verify · Complete |
 | Completed | M1 · Ask and verify (F001–F010, including F003.1), M2 · Explain and remember (F011–F016) and M3 · Investigate and revise (F017–F022), plus F023–F027 in M4 |
-| Active feature | None |
-| Pending decisions | None |
+| Active feature | [F028 AWS portfolio deployment](features/F028-aws-deployment.md) · In development · Post-release |
+| Pending decisions | None. Main push, GHCR and conditional $12/month Sydney apply approved. Tear down by 30 April 2027 or earlier if credits run low. |
 | Pending manual testing | None |
-| Blockers | None known |
+| Blockers | Verify [PR #40](https://github.com/meet1830/InsightFlow/pull/40) and GHCR publication before provisioning. Pause after provisioning for DNS setup. |
 
-**Next action.** The first release roadmap is complete. No further feature is scheduled. The developer excluded scripted demo mode. The [post-release ideas](REQUIREMENTS.md#5-good-to-have-after-the-first-release) remain optional. Live Gemini quality gaps are recorded in [F027](features/F027-portfolio-dataset-and-guided-exploration.md#verification--2026-12-27).
+**Next action.** Resume [F028 at release preparation](features/F028-aws-deployment.md#resume-here--2026-12-28). Budget subscriptions and the five-addition operator plan were verified. Follow the [AWS runbook](AWS.md) after release checks pass. The developer excluded scripted demo mode. The [post-release ideas](REQUIREMENTS.md#5-good-to-have-after-the-first-release) remain optional. Live Gemini quality gaps are recorded in [F027](features/F027-portfolio-dataset-and-guided-exploration.md#verification--2026-12-27).
 
 **CI maintenance · 2026-12-26.** [F024](features/F024-email-delivery.md) now cancels pending conversation requests during unmount. Frontend verification passed locally. The developer confirmed CI passed and merged the fix.
 

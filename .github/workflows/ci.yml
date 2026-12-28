@@ -41,3 +41,37 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: ./scripts/smoke.sh
+  infrastructure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.5
+      - run: |
+          terraform fmt -check
+          terraform init -backend=false -lockfile=readonly
+          terraform validate
+          terraform test
+        working-directory: infra/terraform
+      - run: |
+          python3 infra/hosted/test_configure.py
+          python3 -B infra/terraform/test_preflight.py
+          python3 infra/hosted/test_release.py
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH_INSIGHTFLOW == 'true'
+    needs: [smoke, infrastructure]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency: insightflow-publish
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sign in to GHCR
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: infra/hosted/publish

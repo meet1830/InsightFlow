@@ -6,6 +6,7 @@ import com.google.genai.types.ClientOptions;
 import com.google.genai.types.HttpOptions;
 import com.google.genai.types.HttpRetryOptions;
 import com.meetmehta.insightflow.model.api.ModelGateway;
+import com.meetmehta.insightflow.usage.api.UsageLimits;
 import com.meetmehta.insightflow.work.api.Cancellation;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.validation.Validator;
@@ -63,6 +64,7 @@ final class GeminiGateway implements ModelGateway, AutoCloseable {
       Validator validator,
       @Value("${GEMINI_API_KEY:}") String key,
       org.springframework.core.env.Environment env,
+      UsageLimits limits,
       MeterRegistry metrics) {
     this(
         settings,
@@ -71,7 +73,8 @@ final class GeminiGateway implements ModelGateway, AutoCloseable {
         env.matchesProfiles("performance")
             ? HttpOptions.builder().baseUrl("http://model-stub:8000/")
             : HttpOptions.builder(),
-        metrics);
+        metrics,
+        limits::modelAttempt);
   }
 
   GeminiGateway(
@@ -80,6 +83,21 @@ final class GeminiGateway implements ModelGateway, AutoCloseable {
       String key,
       HttpOptions.Builder http,
       MeterRegistry metrics) {
+    this(settings, validator, key, http, metrics, () -> true);
+  }
+
+  private final java.util.function.BooleanSupplier permitAttempt;
+
+  private static class LimitExceeded extends java.io.IOException {}
+
+  GeminiGateway(
+      ModelSettings settings,
+      Validator validator,
+      String key,
+      HttpOptions.Builder http,
+      MeterRegistry metrics,
+      java.util.function.BooleanSupplier permitAttempt) {
+    this.permitAttempt = permitAttempt;
     this.metrics = metrics;
     this.settings = settings;
     this.validator = validator;
@@ -125,6 +143,11 @@ final class GeminiGateway implements ModelGateway, AutoCloseable {
         .addInterceptor(GeminiGateway::retryServerErrors)
         .addNetworkInterceptor(
             chain -> {
+              try {
+                if (!permitAttempt.getAsBoolean()) throw new LimitExceeded();
+              } catch (org.springframework.dao.DataAccessException unavailable) {
+                throw new java.io.IOException("Cannot check AI allowance");
+              }
               metrics.counter("insightflow.model.calls").increment();
               var response = chain.proceed(chain.request());
               // OkHttp can replay a 503 with Retry-After: 0 independently of our budget.
@@ -249,6 +272,7 @@ final class GeminiGateway implements ModelGateway, AutoCloseable {
 
   private Reason classify(Throwable error) {
     for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+      if (cause instanceof LimitExceeded) return Reason.RATE_LIMITED;
       if (cause instanceof ApiException api && api.code() == 429) return Reason.RATE_LIMITED;
       if (cause instanceof InterruptedIOException
           || cause instanceof java.util.concurrent.TimeoutException) return Reason.TIMEOUT;

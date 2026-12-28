@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+# Verify the host key independently before the first transfer.
+host=${1:?Supply Lightsail static IPv4}
+key=${2:?Supply the path to the operator private key}
+[[ $host =~ ^[0-9.]+$ ]]
+remote=(ssh -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -i "$key" "ubuntu@$host")
+"${remote[@]}" 'cloud-init status --wait && sudo docker compose version && sudo test -d /opt/insightflow'
+COPYFILE_DISABLE=1 tar -cf - compose.hosted.yaml compose.release.yaml infra/analytics/{setup,V2}.sql \
+  infra/insightflow-realm.json infra/hosted/{Caddyfile,init.sql,configure.py,deploy,config-hash,insightflow.service,insightflow.timer} |
+  "${remote[@]}" 'sudo tar --no-same-owner -xf - -C /opt/insightflow &&
+    sudo sh -c "cp /opt/insightflow/infra/hosted/insightflow.* /etc/systemd/system/ && systemctl daemon-reload"'

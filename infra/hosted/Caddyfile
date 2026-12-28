@@ -1,0 +1,40 @@
+{
+    admin off
+    log {
+        level FATAL
+    }
+}
+{$WEB_ORIGIN} {
+    header Strict-Transport-Security "max-age=86400"
+    handle /realms/insightflow/* {
+        @registration {
+            method POST
+            path_regexp registration (?i)/login-actions/registration
+        }
+        forward_auth @registration backend:8080 {
+            uri /internal/registration
+            header_up X-Registration-IP {remote_host}
+            header_up -Cookie
+            header_up -Authorization
+        }
+        reverse_proxy keycloak:8080
+    }
+    handle /resources/* {
+        reverse_proxy keycloak:8080
+    }
+    @private path /internal* /admin* /actuator* /realms* /metrics* /health*
+    handle @private {
+        respond 404
+    }
+    handle /api/health {
+        rewrite * /actuator/health
+        reverse_proxy backend:8080
+    }
+    @app path /api/* /oauth2/* /login/*
+    handle @app {
+        reverse_proxy backend:8080
+    }
+    handle {
+        reverse_proxy frontend:8080
+    }
+}

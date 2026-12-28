@@ -18,6 +18,7 @@ public abstract class GeminiFixture {
   private HttpServer server;
   protected GeminiGateway gateway;
   protected int transientFailures;
+  protected java.util.function.BooleanSupplier permit = () -> true;
   protected volatile int status = 200;
   protected volatile boolean delayed;
   protected volatile boolean streamWhitespace;
@@ -91,7 +92,8 @@ public abstract class GeminiFixture {
         factory.getValidator(),
         key,
         HttpOptions.builder().baseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/"),
-        metrics);
+        metrics,
+        () -> permit.getAsBoolean());
   }
 
   @AfterEach

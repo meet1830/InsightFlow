@@ -1,0 +1,67 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/../.."
+mkdir -p .release
+exec 9>.release/lock
+flock -n 9 || exit 1
+repo=ghcr.io/meet1830/insightflow
+credentials=secrets/hosted/.env
+origin=$(sed -n 's/^WEB_ORIGIN=//p' "$credentials")
+[[ $origin =~ ^https://[a-z0-9.-]+$ ]]
+compose() {
+  docker compose --project-name insightflow-hosted --env-file "$credentials" \
+    -f compose.hosted.yaml -f compose.release.yaml "$@"
+}
+activate() {
+  local backend frontend
+  read -r backend frontend < "$1" || return 1
+  [[ $backend == "$repo-backend@"* && $frontend == "$repo-frontend@"* ]] || return 1
+  export BACKEND_IMAGE="$backend" FRONTEND_IMAGE="$frontend"
+  compose config --quiet || return 1
+  compose up -d --no-build --wait --wait-timeout 240 || return 1
+  for attempt in {1..20}; do
+    if curl --max-time 5 -fsS "$origin/api/health" | grep -q '"status":"UP"' &&
+       curl --max-time 5 -fsS "$origin/" | grep -q 'id="root"' &&
+       curl --max-time 5 -fsS "$origin/realms/insightflow/.well-known/openid-configuration" >/dev/null; then
+      return 0
+    fi
+    sleep 3
+  done
+  return 1
+}
+
+target=${1:-stable}
+if [[ $target == rollback ]]; then
+  cp .release/previous .release/candidate
+else
+  [[ $target == stable || $target =~ ^[a-f0-9]{40}$ ]] || exit 2
+  tag="$repo-backend:$target"
+  docker pull "$tag"
+  backend=$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")
+  frontend=$(docker image inspect --format '{{index .Config.Labels "insightflow.frontend"}}' "$backend")
+  hash=$(docker image inspect --format '{{index .Config.Labels "insightflow.config"}}' "$backend")
+  [[ $hash == "$(infra/hosted/config-hash)" ]] || { echo "Install matching hosted configuration first" >&2; exit 1; }
+  [[ $backend == "$repo-backend@"* && ${backend##*@} =~ ^sha256:[a-f0-9]{64}$ ]]
+  [[ $frontend == "$repo-frontend@"* && ${frontend##*@} =~ ^sha256:[a-f0-9]{64}$ ]]
+  printf '%s %s\n' "$backend" "$frontend" >.release/candidate
+  if [[ $target == stable ]] && cmp -s .release/candidate .release/failed; then
+    echo "Failed release held for review" >&2
+    exit 1
+  fi
+  if cmp -s .release/candidate .release/current; then exit 0; fi
+  docker pull "$frontend"
+fi
+if activate .release/candidate; then
+  if [[ -f .release/current ]]; then cp .release/current .release/previous; fi
+  mv .release/candidate .release/current
+  : >.release/failed
+else
+  mv .release/candidate .release/failed
+  echo "Release unhealthy" >&2
+  if [[ -f .release/current ]]; then
+    activate .release/current || { echo "Recovery failed" >&2; exit 2; }
+    echo "Prior image pair restored" >&2
+  fi
+  exit 1
+fi

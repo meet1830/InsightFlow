@@ -166,7 +166,7 @@ The developer explicitly wants hands-on Redis caching, Kafka, gRPC and other pro
 | Resilience4j and observability | Exercise rate limits and provider outages. Trace requests with OpenTelemetry, graph metrics with Prometheus and Grafana, and run k6 or Gatling under documented conditions. |
 | Vector search and AI evaluation | Compare simple retrieval with pgvector, embeddings and hybrid text search. Measure recall, correctness, latency, tokens and cost across prompt and model versions. |
 | MCP and tool calling | Expose scoped, typed capabilities to an external AI client. Verify the same permissions and execution limits. |
-| Cloud and delivery automation | Practice deployment and teardown with AWS and Terraform, then evaluate Kubernetes against a concrete orchestration need. |
+| Cloud and delivery automation | [F028](features/F028-aws-deployment.md) uses Terraform, Lightsail, Docker Compose and a free subdomain for the remaining AWS Free plan period. Test 2 GB locally first and tear down before expiry. |
 | Advanced AI experiments | Revisit model fine-tuning or multi-agent workflows only for demonstrated quality gaps. Arbitrary Python execution and a general agent platform remain outside the product. |
 
 Multi-organization isolation, audit workflows, viewer roles and formal approval/resumption are possible later exercises. They do not alter the single-company access model. Optional plan review lets the analyst revise the approach before execution and cannot override a denial.
@@ -206,3 +206,7 @@ Add unseen questions, direct definitions, one-off corrections, empty periods, am
 - **Decide only when relevant.** Choose the target load during F025. Do not inherit DataAgent's 1,000-row limit or ten attempts. InsightFlow specifies 10,000 rows and bounded correction.
 - **Working agreement.** The developer owns scope, architecture, stack and manual acceptance. Codex records decisions, implements approved work, verifies it and teaches the implementation. Follow AGENTS.md for permanent feature records, explicit design approval before coding, manual acceptance before Done and one local Conventional Commit per accepted feature. Push only on request.
 - **Portfolio handoff.** Maintain a clean-start README, architecture and sequence diagrams, API examples, a short demo, measured benchmarks and known limitations. Each feature needs setup, inputs, expected output, failure experiment, explanation, trade-off and interview question. Report passed, failed and skipped checks separately.
+
+### F028 hosted demo usage limits
+
+Public hosting allows five registration submissions per IP in a rolling hour. Admit 50 questions per analyst and 250 overall each day, including edits, replies and retries. Use five hosted workers and four waiting slots. Limit actual Gemini attempts including automatic retries to the configured project allowance (initially 3,000 daily). Keep saved work readable after exhaustion.

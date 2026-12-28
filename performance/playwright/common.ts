@@ -42,9 +42,11 @@ export async function stub(mode = "") {
   assert.ok(res.ok);
   return (await res.json()) as { calls: number; mode: string };
 }
-export async function login(browser: Browser, n: number) {
+export async function login(browser: Browser, n: number, hosted = false) {
+  const baseURL = hosted ? "https://localhost:28443" : origin;
   const context = await browser.newContext({
-    baseURL: origin,
+    baseURL,
+    ignoreHTTPSErrors: hosted,
     viewport: { width: 1600, height: 1000 },
   });
   const page = await context.newPage();
@@ -53,7 +55,7 @@ export async function login(browser: Browser, n: number) {
   await page.locator("#username").fill(email);
   await page.locator("#password").fill("demo-only");
   await Promise.all([
-    page.waitForURL(origin + "/"),
+    page.waitForURL(baseURL + "/"),
     page.locator("#kc-login").click(),
   ]);
   const res = await context.request.get("/api/v1/me");
@@ -61,10 +63,11 @@ export async function login(browser: Browser, n: number) {
   const me = await res.json();
   assert.equal(me.email, email);
   assert.ok(me.analyst);
-  const session = (await context.cookies(origin)).find(
+  const session = (await context.cookies(baseURL)).find(
     (c) => c.name === "SESSION",
   );
   assert.ok(session);
+  if (hosted) assert.ok(session.secure && session.httpOnly);
   return {
     context,
     page,

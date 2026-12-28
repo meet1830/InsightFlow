@@ -31,6 +31,13 @@ class GeminiGatewayTest extends GeminiFixture {
   }
 
   @Test
+  void exhaustedBudgetPreventsRetryFromReachingProvider() {
+    transientFailures = 1;
+    permit = () -> calls.get() == 0;
+    fails(Reason.RATE_LIMITED);
+  }
+
+  @Test
   void absentUsageStaysUnknown() {
     reply("{\"label\":\"books\"}", false);
     var result = gateway.generate(LABEL, "book");

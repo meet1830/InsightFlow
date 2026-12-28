@@ -31,6 +31,8 @@ Ask questions in plain English, investigate changes in your business and downloa
 
 </div>
 
+[Hosted deployment and teardown](docs/AWS.md) · Public deployment pending.
+
 ![InsightFlow showing monthly completed orders and the assumptions behind the chart](docs/images/trend.png)
 
 ## What is InsightFlow?
