@@ -6,11 +6,13 @@ Give occasional reviewers a working HTTPS link with live Gemini and synthetic da
 
 ## Resume here · 2026-12-28
 
-Read-only preflight passed again with the account ID from the configured insightflow login. The active Free plan had $118.96 left and expires 25 May 2027 at 15:15 IST. The Sydney bundle and Ubuntu checks passed. AWS Budgets returned no budget entries. Confirm alert delivery before launch. The developer authorized pushing F028 to main, publishing to GHCR and provisioning the $12/month Sydney server with the insightflow AccountFullAccessRole once release, plan and budget checks pass. Tear down by **30 April 2027**, earlier if credits run low. Send budget alerts to the AWS account email.
+Read-only preflight passed again with the account ID from the configured insightflow login. The active Free plan had $118.96 left and expires 25 May 2027 at 15:15 IST. The Sydney bundle and Ubuntu checks passed. The developer authorized pushing F028 to main, publishing to GHCR and provisioning the $12/month Sydney server with the insightflow AccountFullAccessRole once release, plan and budget checks pass. Tear down by **30 April 2027**, earlier if credits run low. Send budget alerts to the AWS account email.
 
-STS confirmed the role. The developer authorized the AWS public IPv4 lookup and it succeeded. Refresh it when writing ignored Terraform inputs. The role could not read the account email via Account Management or Organizations. Obtain it from the operator. Remote main matched local main at 7a0a08f. The dry-run push lacked credentials. Installed GitHub CLI for browser login.
+STS confirmed the role. Created the InsightFlow-account-monthly account-wide budget excluding credits. AWS confirmed the supplied email is subscribed above 80% and 100% of $15 monthly actual costs. Delivery remains untested. Alerts do not stop spending. The saved local plan uses the operator RSA public key and AWS-reported public IPv4. Five additions, no changes or deletions. Verified SSH /32 and public TCP 80 and 443.
 
-Terraform formatting passed. Validation initially failed during the sandboxed provider handshake. Validation and both mock tests passed outside the sandbox. All five Python tests in [runbook section 1](../AWS.md#1-verify-locally) passed, as did `git diff --check main...HEAD`. No operator key was present in ~/.ssh and no Terraform inputs or saved plan were present. Generate the protected key interactively per section 2. After authentication, enable PUBLISH_INSIGHTFLOW, push the reviewed release and verify both packages before applying.
+Terraform validation and both mock tests passed outside the sandbox after the sandboxed provider handshake failed. Five Python tests and the branch diff check passed. Enabled PUBLISH_INSIGHTFLOW. Main protection required [PR #40](https://github.com/meet1830/InsightFlow/pull/40). Linux validation failed with only the macOS unpacked provider checksum. Refresh both with `terraform -chdir=infra/terraform providers lock -platform=linux_amd64 -platform=darwin_arm64` and keep readonly initialization in CI.
+
+Verify both GHCR packages before applying. The developer requested a pause after provisioning for DNS setup.
 
 ### Previous checkpoint · 2026-12-27
 
