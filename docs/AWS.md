@@ -132,3 +132,18 @@ terraform state list
 ```
 
 Confirm an empty state, no remaining static IP, instances, snapshots or other charges in the AWS console. Disable GitHub publishing when no longer needed.
+
+## 6. Publish a GitHub release
+
+The [release workflow](../.github/workflows/release.yml) publishes stable versions with GitHub-generated notes. After merging to main, check the deployment and choose the exact commit you want to release. For example, to release the latest main commit as the next patch after v1.0.0, run the following only when ready to publish.
+
+```sh
+git fetch origin main --tags
+git log -1 --oneline origin/main
+git tag -a v1.0.1 origin/main -m "InsightFlow v1.0.1"
+git push origin refs/tags/v1.0.1
+```
+
+Push one new tag at a time. Use vMAJOR.MINOR.PATCH without leading zeroes, suffixes or build metadata. The tagged commit must be reachable from main and contain the workflow. A rerun preserves an existing release. Use a new version for corrections. Check [Actions](https://github.com/meet1830/InsightFlow/actions/workflows/release.yml) and [Releases](https://github.com/meet1830/InsightFlow/releases) after pushing.
+
+Tagging publishes release notes and source archives. Image publication and Lightsail deployment continue to follow main independently. A tag does not deploy or roll back the server.
