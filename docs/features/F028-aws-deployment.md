@@ -6,6 +6,24 @@ Give occasional reviewers a working HTTPS link with live Gemini and synthetic da
 
 ## Resume here · 2026-12-28
 
+**Live at [InsightFlow](https://insight-flow.duckdns.org/).** The $12/month Sydney server is running. Tear down by **30 April 2027**, earlier if credits run low. The last pre-apply Free plan check reported $138.96 remaining. The earlier $118.96 reading below was superseded. Actual hosting spend and alert delivery remain unverified.
+
+[PR #40](https://github.com/meet1830/InsightFlow/pull/40) merged as e1ea863 on main after adding the signed Linux provider checksum. Backend, frontend, smoke and infrastructure passed. GHCR denied the first backend push. Retrying the failed job succeeded in [main CI](https://github.com/meet1830/InsightFlow/actions/runs/52212441634). Authenticated package queries matched both published digests and the backend stable tag. Host pull access remains untested.
+
+Terraform validation and both mocks passed. Applied demo.tfplan with five additions. AWS confirmed small_3_2 running in ap-southeast-2a, static IP attached, TCP 22 limited to the operator /32, public TCP 80 and 443 and no IPv6 rules. A fresh plan found no drift. Preserve ignored state and operator key. Do not reapply the consumed plan.
+
+DNS A matched the static IP with no AAAA. The console ED25519 fingerprint matched the scanned key. Pinned it before SSH. Removed temporary browser SSH access. Both GHCR packages were public at deployment. The operator authorized the budget email and local Gemini key. Generated fresh server credentials under /opt/insightflow/secrets/hosted with .env mode 600.
+
+Lightsail appended the bootstrap to a /bin/sh script. Bash pipefail stopped it before Docker installation. Ran the bootstrap manually via Bash and verified Docker Compose 2.40.3. Historical cloud-init status remains error. The [runbook](../AWS.md) describes the repair marker. Updated bootstrap to POSIX sh and tested under Ubuntu sh with stubbed commands. Installer readiness passed with the marker. A first plan would have replaced the server for changed user data. Ignoring creation-only user data preserves the live database and requires explicit repairs on existing machines. Final Terraform fmt, validate, both mock tests and live no-change plan passed. Three release tests and one configuration test passed. Fresh provisioning with the revised script remains untested.
+
+Installed e1ea863 and activated its image pair. Initial TLS handshakes failed while the certificate was being issued. The deploy retries succeeded. Verified HTTP 308 to HTTPS, trusted HTTPS health UP, UI, realm discovery, active 15-minute timer and successful first timer execution. All six containers had zero restarts and OOMKilled false at inspection.
+
+Live Chrome smoke adapted from performance/playwright/hosted.ts with certificate verification enabled. A synthetic analyst registered, asked “Count distinct orders with at least one item across all statuses.” and received a completed SSE stream and 25,000. Reopened history, downloaded a PDF with a valid PDF header, verified anonymous question access and post-logout session returned 401, and verified private routes returned 404. The synthetic account and question remain. This is one live check.
+
+**Next** — verify follow-up, separate signed-in analyst isolation, load and registration IP handling. Rehearse backup, restore, restart, rollback and teardown safely. Check alert delivery and actual costs. Keep the live server intact during rehearsals. Manual acceptance has not been requested.
+
+### Pre-apply checks · 2026-12-28
+
 Read-only preflight passed again with the account ID from the configured insightflow login. The active Free plan had $118.96 left and expires 25 May 2027 at 15:15 IST. The Sydney bundle and Ubuntu checks passed. The developer authorized pushing F028 to main, publishing to GHCR and provisioning the $12/month Sydney server with the insightflow AccountFullAccessRole once release, plan and budget checks pass. Tear down by **30 April 2027**, earlier if credits run low. Send budget alerts to the AWS account email.
 
 STS confirmed the role. Created the InsightFlow-account-monthly account-wide budget excluding credits. AWS confirmed the supplied email is subscribed above 80% and 100% of $15 monthly actual costs. Delivery remains untested. Alerts do not stop spending. The saved local plan uses the operator RSA public key and AWS-reported public IPv4. Five additions, no changes or deletions. Verified SSH /32 and public TCP 80 and 443.

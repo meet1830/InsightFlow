@@ -1,6 +1,6 @@
 # InsightFlow on Lightsail
 
-This is the F028 operator runbook. The Sydney catalog and Free plan were verified. DNS, package publication and live rollout remain pending. No credentials belong in Git. Start with a clean checkout at the release revision. Keep a protected local copy of Terraform state, the operator key and the server's secrets directory. Use the same Terraform working directory for updates and teardown.
+This is the F028 operator runbook. The Sydney deployment is live at [InsightFlow](https://insight-flow.duckdns.org/). See the [F028 record](features/F028-aws-deployment.md) for verification and pending recovery checks. No credentials belong in Git. Start with a clean checkout at the release revision. Keep a protected local copy of Terraform state, the operator key and the server's secrets directory. Use the same Terraform working directory for updates and teardown.
 
 ## 1. Verify locally
 
@@ -77,6 +77,8 @@ cd /opt/insightflow
 python3 infra/hosted/configure.py https://your-host.duckdns.org operator@example.test
 ```
 
+If cloud-init reports an error, inspect the host logs before installation. The original Lightsail wrapper ran the appended script under /bin/sh and rejected Bash pipefail. Only for that specific failure, after verifying the host key, repair with `ssh -i ~/.ssh/insightflow "ubuntu@$IP" 'sudo sh -s && sudo touch /opt/insightflow/.bootstrap-repaired' < infra/terraform/bootstrap.sh` and retry the installer. The marker acknowledges the historical failure. Docker and Compose checks still run. Terraform uses updated user data only for new hosts to avoid replacing a server containing live data.
+
 Replace both example values before running the generator. Run it once on the server. Use a protected editor to fill GEMINI_API_KEY in secrets/hosted/.env. Keep the generated bootstrap credentials in a password manager. For private packages authenticate as root with `docker login ghcr.io -u YOUR_GITHUB_USER` using a [read-only package token](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) at the hidden prompt. Restrict root Docker configuration access. No AWS or SSH private key is needed by GitHub Actions.
 
 ```sh
@@ -101,6 +103,19 @@ infra/hosted/deploy rollback
 ```
 
 Keep the timer stopped until stable has been corrected. To retry an explicitly reviewed release pass its full commit SHA instead of rollback. Re-enable the timer after verifying the fix. Image rollback cannot undo a database migration. Keep migrations compatible with the previous image and back up before schema changes. Monitor Docker disk usage and retain both current and previous images.
+
+### Encrypted operator backups
+
+Use Bash, age 1.4+, OpenSSH and Docker on the operator Mac. Keep the existing private key, and escrow it separately from the archives in a password manager. On a new installation only, create it with `mkdir -p ~/.config/insightflow && age-keygen -o ~/.config/insightflow/backup.agekey`. The SSH key must be loaded and the host verified.
+
+Run before changes, regularly while hosted and again with writes stopped before teardown. These are operator-triggered backups. Each database has its own snapshot time. Redis sessions, quota counters, TLS state and Terraform state are excluded. Keep Terraform state separately. A fresh Redis volume signs users out and resets usage limits.
+
+```sh
+IP=$(terraform -chdir=infra/terraform output -raw public_ipv4)
+snapshot=$(infra/hosted/backup "$IP") && infra/hosted/verify-backup "$snapshot"
+```
+
+Expect a successful restore of all databases, memberships, users, 25,000 orders and configuration archive verification. A wrong age identity must fail. Ignore incomplete .partial directories. Backups reside in ~/InsightFlow-backups. Treat both archives as sensitive. For recovery use a fresh isolated PostgreSQL 17 cluster with a distinct bootstrap superuser as in verify-backup. Restore the cluster before starting application services. Decrypt host.tar.age into the matching release directory as root, preserve restrictive permissions, remove the restored .release/current marker after recording its image pair, and activate that revision. Never import over a running installation. Verify authentication, history and HTTPS before switching traffic.
 
 ## 5. Teardown
 

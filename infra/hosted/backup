@@ -1,0 +1,21 @@
+#!/bin/bash
+# Run on the operator machine. Never write plaintext dumps to disk.
+set -euo pipefail
+umask 077
+host=${1:?Supply the verified Lightsail IPv4}
+[[ $host =~ ^[0-9.]+$ ]]
+identity="$HOME/.config/insightflow/backup.agekey"
+recipient=$(age-keygen -y "$identity")
+destination="$HOME/InsightFlow-backups"
+mkdir -p "$destination"
+stage=$(mktemp -d "$destination/.partial.XXXXXXXX")
+remote=(ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -i "$HOME/.ssh/insightflow" "ubuntu@$host")
+"${remote[@]}" 'sudo docker exec insightflow-hosted-database-1 pg_dumpall -U postgres' |
+  gzip | age -r "$recipient" -o "$stage/cluster.sql.gz.age"
+"${remote[@]}" 'sudo tar -C /opt/insightflow -cf - secrets/hosted .release/current' |
+  age -r "$recipient" -o "$stage/host.tar.age"
+age -d -i "$identity" "$stage/cluster.sql.gz.age" | gzip -t
+age -d -i "$identity" "$stage/host.tar.age" | tar -tf - | grep -Fx 'secrets/hosted/.env' >/dev/null
+final="$destination/$(date -u +%Y%m%dT%H%M%SZ)"
+mv "$stage" "$final"
+echo "$final"

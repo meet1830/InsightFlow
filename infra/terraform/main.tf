@@ -36,6 +36,11 @@ resource "aws_lightsail_instance" "demo" {
   key_pair_name     = aws_lightsail_key_pair.operator.name
   user_data         = file("${path.module}/bootstrap.sh")
   tags              = { Project = "InsightFlow" }
+
+  lifecycle {
+    # Bootstrap runs only at creation. Repair existing hosts in place to preserve the database.
+    ignore_changes = [user_data]
+  }
 }
 
 resource "aws_lightsail_instance_public_ports" "demo" {
