@@ -1,0 +1,43 @@
+name: Publish GitHub release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions: {}
+
+jobs:
+  release:
+    if: github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Publish a stable version from main
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          if [[ ! $TAG =~ $version ]]; then
+            echo "Skipping non-stable version"
+            exit 0
+          fi
+
+          # Only publish the original tagged commit, and only after it has reached main.
+          commit=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
+          [[ $commit == "$GITHUB_SHA" ]] || { echo "::error::Tag moved"; exit 1; }
+          status=$(gh api "repos/$GH_REPO/compare/$commit...main" --jq .status)
+          if [[ $status != identical && $status != ahead ]]; then
+            echo "::error::Tagged commit is outside main"
+            exit 1
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Keeping existing release $TAG"
+            exit 0
+          fi
+          gh release create "$TAG" --verify-tag --title "InsightFlow $TAG" --generate-notes
