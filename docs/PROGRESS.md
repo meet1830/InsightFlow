@@ -11,9 +11,9 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 | Active feature | [F028 AWS portfolio deployment](features/F028-aws-deployment.md) · In development · Post-release |
 | Pending decisions | None. Main push, GHCR and conditional $12/month Sydney apply approved. Tear down by 30 April 2027 or earlier if credits run low. |
 | Pending manual testing | None |
-| Blockers | Verify [PR #40](https://github.com/meet1830/InsightFlow/pull/40) and GHCR publication before provisioning. Pause after provisioning for DNS setup. |
+| Blockers | No deployment blocker. Live verification and recovery checks remain. |
 
-**Next action.** Resume [F028 at release preparation](features/F028-aws-deployment.md#resume-here--2026-12-28). Budget subscriptions and the five-addition operator plan were verified. Follow the [AWS runbook](AWS.md) after release checks pass. The developer excluded scripted demo mode. The [post-release ideas](REQUIREMENTS.md#5-good-to-have-after-the-first-release) remain optional. Live Gemini quality gaps are recorded in [F027](features/F027-portfolio-dataset-and-guided-exploration.md#verification--2026-12-27).
+**Next action.** Resume [F028 live verification](features/F028-aws-deployment.md#resume-here--2026-12-28). [InsightFlow](https://insight-flow.duckdns.org/) is live on e1ea863. Registration, live Gemini, SSE, PDF and logout passed. Verify follow-up, cross-user isolation, load, monitoring and recovery. Preserve local Terraform state and the live database. The developer excluded scripted demo mode. The [post-release ideas](REQUIREMENTS.md#5-good-to-have-after-the-first-release) remain optional. Live Gemini quality gaps are recorded in [F027](features/F027-portfolio-dataset-and-guided-exploration.md#verification--2026-12-27).
 
 **CI maintenance · 2026-12-26.** [F024](features/F024-email-delivery.md) now cancels pending conversation requests during unmount. Frontend verification passed locally. The developer confirmed CI passed and merged the fix.
 

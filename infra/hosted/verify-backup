@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+dir=${1:?Supply the backup directory}
+identity="$HOME/.config/insightflow/backup.agekey"
+# No port, network or persistent database volume. The original postgres role is in the dump.
+db=$(docker run -d --rm --network none --tmpfs /var/lib/postgresql/data:rw,size=1g \
+  -e POSTGRES_USER=restore_operator -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine)
+trap 'docker stop -t 3 "$db" >/dev/null' EXIT
+for attempt in {1..60}; do
+  if docker exec "$db" pg_isready -h 127.0.0.1 -U restore_operator >/dev/null; then break; fi
+  sleep 1
+done
+# Avoid printing restore errors containing row data or credentials.
+age -d -i "$identity" "$dir/cluster.sql.gz.age" | gzip -dc |
+  docker exec -i "$db" psql -Xq -v ON_ERROR_STOP=1 -U restore_operator -d postgres >/dev/null 2>/dev/null ||
+  { echo "Cluster restore failed" >&2; exit 1; }
+count() {
+  docker exec "$db" psql -XAt -U postgres -d "$1" -c "SELECT count(*) FROM $2"
+}
+[[ $(count insightflow_analytics orders) == 25000 ]]
+[[ $(count insightflow membership) -gt 0 ]]
+[[ $(count keycloak user_entity) -gt 0 ]]
+age -d -i "$identity" "$dir/host.tar.age" | tar -tf - |
+  awk '/^secrets\/hosted\/\.env$|^secrets\/hosted\/realm.json$|^\.release\/current$/ {files[$0]=1} END {exit length(files)!=3}'
+echo 'Restored all databases, verified memberships, users, 25000 orders and configuration archive.'
