@@ -4,7 +4,15 @@
 
 Give occasional reviewers a working HTTPS link with live Gemini and synthetic data. Demonstrate reproducible AWS provisioning and recovery within an initial $100 credit budget. Builds on F025–F027. Approved 2026-12-27. The developer selected Lightsail, Terraform, Docker Compose and a free subdomain for predictable costs and deployment practice. Local sizing was the first step.
 
-## Resume here · 2026-12-27
+## Resume here · 2026-12-28
+
+Read-only preflight passed again with the account ID from the configured insightflow login. The active Free plan had $118.96 left and expires 25 May 2027 at 15:15 IST. The Sydney bundle and Ubuntu checks passed. AWS Budgets returned no budget entries. Confirm alert delivery before launch. The developer authorized pushing F028 to main, publishing to GHCR and provisioning the $12/month Sydney server with the insightflow AccountFullAccessRole once release, plan and budget checks pass. Tear down by **30 April 2027**, earlier if credits run low. Send budget alerts to the AWS account email.
+
+STS confirmed the role. The developer authorized the AWS public IPv4 lookup and it succeeded. Refresh it when writing ignored Terraform inputs. The role could not read the account email via Account Management or Organizations. Obtain it from the operator. Remote main matched local main at 7a0a08f. The dry-run push lacked credentials. Installed GitHub CLI for browser login.
+
+Terraform formatting passed. Validation initially failed during the sandboxed provider handshake. Validation and both mock tests passed outside the sandbox. All five Python tests in [runbook section 1](../AWS.md#1-verify-locally) passed, as did `git diff --check main...HEAD`. No operator key was present in ~/.ssh and no Terraform inputs or saved plan were present. Generate the protected key interactively per section 2. After authentication, enable PUBLISH_INSIGHTFLOW, push the reviewed release and verify both packages before applying.
+
+### Previous checkpoint · 2026-12-27
 
 **Paused before billable provisioning.** The developer approved the design, local tests, revised limits and automation. The last open question was whether to create the $12/month Lightsail server. No authorization to apply the plan has been given. No AWS resources were created, images published or public URL issued. F028 remains in development.
 
@@ -20,7 +28,7 @@ Give occasional reviewers a working HTTPS link with live Gemini and synthetic da
 
 ### Next session checklist
 
-1. Follow the [AWS runbook](../AWS.md). Review the working tree and confirm the developer's provisioning decision. Terraform 1.13.5 was available at `/private/tmp/if-tools/terraform` during verification. Temporary files may no longer exist.
+1. Follow the [AWS runbook](../AWS.md). Review the working tree and the authorization above. Terraform 1.13.5 was available at `/private/tmp/if-tools/terraform` during verification. Temporary files may no longer exist.
 2. Refresh the `insightflow` login if expired. Prepare a dedicated operator SSH key and current public IPv4 /32. Populate ignored Terraform inputs with the public key only. Rerun preflight and review a fresh plan, budget alerts and shutdown date.
 3. Coordinate the release before starting the server. CI publication requires the changes on main and `PUBLISH_INSIGHTFLOW=true`. Push only on developer request. Verify GHCR image availability and registry access. No live GitHub Actions or GHCR run has been verified.
 4. Once authorized, apply the reviewed plan, verify the firewall and host key, point a free DuckDNS hostname to the static IP, install the configuration, generate fresh server secrets and deploy. Keep credentials out of chat and Git.
