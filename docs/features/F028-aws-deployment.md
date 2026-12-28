@@ -1,14 +1,14 @@
 # F028 · AWS portfolio deployment
 
-**In development** · Post-release extension to M4 · R1–R6 · 2026-12-27
+**Awaiting manual testing** · Post-release extension to M4 · R1–R6 · 2026-12-27
 
 Give occasional reviewers a working HTTPS link with live Gemini and synthetic data. Demonstrate reproducible AWS provisioning and recovery within an initial $100 credit budget. Builds on F025–F027. Approved 2026-12-27. The developer selected Lightsail, Terraform, Docker Compose and a free subdomain for predictable costs and deployment practice. Local sizing was the first step.
 
 ## Resume here · 2026-12-28
 
-**Live at [InsightFlow](https://insight-flow.duckdns.org/).** The $12/month Sydney server is running. Tear down by **30 April 2027**, earlier if credits run low. The last pre-apply Free plan check reported $138.96 remaining. The earlier $118.96 reading below was superseded. Actual hosting spend and alert delivery remain unverified.
+**Live at [InsightFlow](https://insight-flow.duckdns.org/).** The $12/month Sydney server is running. Tear down by **30 April 2027**, earlier if credits run low. The last pre-apply Free plan check reported $138.96 remaining. The earlier $118.96 reading below was superseded. Current release cf351b5. Awaiting budget email confirmation, Lightsail-specific billing data and manual acceptance.
 
-[PR #40](https://github.com/meet1830/InsightFlow/pull/40) merged as e1ea863 on main after adding the signed Linux provider checksum. Backend, frontend, smoke and infrastructure passed. GHCR denied the first backend push. Retrying the failed job succeeded in [main CI](https://github.com/meet1830/InsightFlow/actions/runs/52212441634). Authenticated package queries matched both published digests and the backend stable tag. Host pull access remains untested.
+[PR #40](https://github.com/meet1830/InsightFlow/pull/40) merged as e1ea863 on main after adding the signed Linux provider checksum. Backend, frontend, smoke and infrastructure passed. GHCR denied the first backend push. Retrying the failed job succeeded in [main CI](https://github.com/meet1830/InsightFlow/actions/runs/52212441634). Authenticated package queries matched both published digests and the backend stable tag. Host pulls subsequently succeeded.
 
 Terraform validation and both mocks passed. Applied demo.tfplan with five additions. AWS confirmed small_3_2 running in ap-southeast-2a, static IP attached, TCP 22 limited to the operator /32, public TCP 80 and 443 and no IPv6 rules. A fresh plan found no drift. Preserve ignored state and operator key. Do not reapply the consumed plan.
 
@@ -20,7 +20,26 @@ Installed e1ea863 and activated its image pair. Initial TLS handshakes failed wh
 
 Live Chrome smoke adapted from performance/playwright/hosted.ts with certificate verification enabled. A synthetic analyst registered, asked “Count distinct orders with at least one item across all statuses.” and received a completed SSE stream and 25,000. Reopened history, downloaded a PDF with a valid PDF header, verified anonymous question access and post-logout session returned 401, and verified private routes returned 404. The synthetic account and question remain. This is one live check.
 
-**Next** — verify follow-up, separate signed-in analyst isolation, load and registration IP handling. Rehearse backup, restore, restart, rollback and teardown safely. Check alert delivery and actual costs. Keep the live server intact during rehearsals. Manual acceptance has not been requested.
+### Live verification and recovery · 2026-12-28
+
+[PR #41](https://github.com/meet1830/InsightFlow/pull/41) merged bootstrap repairs and operator recovery scripts as cf351b5. The [backup procedure](../AWS.md#encrypted-operator-backups) streamed three PostgreSQL cluster dumps and three configuration archives over pinned SSH to the operator Mac. All three age-encrypted snapshots passed restore into fresh, network-isolated PostgreSQL 17 containers with memory-backed data. Checked memberships, Keycloak users, 25,000 orders and archive entries. A disposable wrong identity failed as expected. This verifies logical restore, not a fresh AWS host rebuild. The key and backups are on the same Mac. Escrow the key separately. No scheduled backup or cross-database atomic snapshot.
+
+Two new synthetic analysts submitted five live Gemini investigations concurrently using the same annual comparison as performance/playwright/sizing.ts. Observed five RUNNING states. Four returned 12,568 and 11,585 orders with measured findings. Observed completion at 4,114, 5,346, 9,035 and 9,038 ms from the common submission start, including network and polling. One failed at 4,113 ms. Logs included one UNSUPPORTED_OPERATION validator rejection during this window. Do not weaken validation to improve the success rate. A peer GET, SSE request and reply each returned 404. The owner’s follow-up asking for the all-year total completed in 4,261 ms and returned 25,000. A second registration run timed out with five attempts in Redis for the shared IP. No second burst ran. Test accounts and history remain. A second independent network was not tested.
+
+After the burst, lifetime cgroup peaks were 487.7 MiB backend, 576 MiB Keycloak and 196.4 MiB database. No OOM events in those groups. These are individual peaks. The second registration window had a minimum MemAvailable of 435,476 KiB sampled once per second over 60 seconds. Neither measurement establishes sustained capacity.
+
+Verified another encrypted backup before reboot. No queued, running or cancelling investigations. Lightsail reboot succeeded. The boot ID changed. Within 69 seconds of the reboot request returning, public health was UP, all six containers were running and the timer was active. Both history snapshots counted nine completed and one failed. Keycloak discovery succeeded, Redis retained five registration attempts, and cloud-init subsequently reported done.
+
+The AWS budget showed $0.893 actual account-wide spend excluding credits. Cost Explorer returned no Lightsail line for 27–28 December. This is not evidence of zero cost. The instance cost estimate API declined the standard instance. A temporary 1% actual-cost threshold ($0.15) entered ALARM. The 80% and 100% rules remained OK. Terraform plan -destroy previewed exactly five deletions with no additions or changes. No destroy plan was saved or applied. The reminder for 23 April 2027 at 08:00 IST was confirmed enabled. Follow [teardown](../AWS.md#5-teardown) by 30 April or earlier if credits run low.
+
+[Main CI](https://github.com/meet1830/InsightFlow/actions/runs/52218246485) passed all five jobs. Reinstalled the reviewed configuration after reboot. Cloud-init now reported done. Paused the timer, checked for active work before each switch, deployed cf351b5, rolled back to e1ea863 with an exact match against both original image references, then deployed stable cf351b5. Each activation passed health, UI and discovery. Timer active afterward, original history counts retained, public health UP, disk usage 9%. Latest verified snapshot on the operator Mac is ~/InsightFlow-backups/20261228T034647Z.
+
+### Manual checklist
+
+- Sign in at the public URL with an existing analyst. Confirm pre-reboot history, follow-up, PDF and sign-out. The developer reported the original site worked before the recovery drill.
+- Confirm receipt of the temporary $0.15 AWS Budgets alert. Remove only the 1% notification after confirmation. Retain 80% and 100%. Check the Lightsail service line when billing data arrives.
+- Review the one failed live investigation, synthetic accounts and shared-IP registration limit. Accept explicitly or request changes. Keep the verified backup key safe outside the Mac.
+- Interview question — Why can an image rollback pass health checks without restoring data changed by a migration?
 
 ### Pre-apply checks · 2026-12-28
 

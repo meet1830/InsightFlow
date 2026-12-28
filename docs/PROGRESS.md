@@ -8,12 +8,12 @@ Read [Requirements](REQUIREMENTS.md) and the [roadmap](ROADMAP.md) before this t
 | --- | --- |
 | Milestone | M4 · Deliver and verify · Complete |
 | Completed | M1 · Ask and verify (F001–F010, including F003.1), M2 · Explain and remember (F011–F016) and M3 · Investigate and revise (F017–F022), plus F023–F027 in M4 |
-| Active feature | [F028 AWS portfolio deployment](features/F028-aws-deployment.md) · In development · Post-release |
+| Active feature | [F028 AWS portfolio deployment](features/F028-aws-deployment.md) · Awaiting manual testing · Post-release |
 | Pending decisions | None. Main push, GHCR and conditional $12/month Sydney apply approved. Tear down by 30 April 2027 or earlier if credits run low. |
-| Pending manual testing | None |
-| Blockers | No deployment blocker. Live verification and recovery checks remain. |
+| Pending manual testing | [F028 checklist](features/F028-aws-deployment.md#manual-checklist) and explicit acceptance |
+| Blockers | Confirm email receipt before removing the 1% test notification. Cost Explorer has no Lightsail line yet. |
 
-**Next action.** Resume [F028 live verification](features/F028-aws-deployment.md#resume-here--2026-12-28). [InsightFlow](https://insight-flow.duckdns.org/) is live on e1ea863. Registration, live Gemini, SSE, PDF and logout passed. Verify follow-up, cross-user isolation, load, monitoring and recovery. Preserve local Terraform state and the live database. The developer excluded scripted demo mode. The [post-release ideas](REQUIREMENTS.md#5-good-to-have-after-the-first-release) remain optional. Live Gemini quality gaps are recorded in [F027](features/F027-portfolio-dataset-and-guided-exploration.md#verification--2026-12-27).
+**Next action.** Review [F028 verification](features/F028-aws-deployment.md#live-verification-and-recovery--2026-12-28). [InsightFlow](https://insight-flow.duckdns.org/) runs cf351b5 after verified reboot, rollback and return to stable. Four of five simultaneous live investigations succeeded. Follow-up and isolation passed. Confirm the budget email and remove the temporary alert, then check posted costs. Preserve operator backups, the separate key and Terraform state. Reminder scheduled for 23 April 2027. The developer excluded scripted demo mode. The [post-release ideas](REQUIREMENTS.md#5-good-to-have-after-the-first-release) remain optional. Live Gemini quality gaps are recorded in [F027](features/F027-portfolio-dataset-and-guided-exploration.md#verification--2026-12-27).
 
 **CI maintenance · 2026-12-26.** [F024](features/F024-email-delivery.md) now cancels pending conversation requests during unmount. Frontend verification passed locally. The developer confirmed CI passed and merged the fix.
 
